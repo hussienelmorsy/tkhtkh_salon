@@ -1,0 +1,114 @@
+rules_version = '2';
+// قواعد الوصول لبيانات الصالون.
+// الفكرة: الدور بيتقرا من مستند الموظف في القاعدة، مش من الجهاز.
+// الحلاق بيشوف شغله هو بس: فواتيره، سلفه، تسوياته. مفيش تقارير ولا حسابات ولا أسعار.
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function me() {
+      return get(/databases/$(database)/documents/staff/$(request.auth.uid)).data;
+    }
+    function isStaff() {
+      return request.auth != null
+        && exists(/databases/$(database)/documents/staff/$(request.auth.uid));
+    }
+    function role() {
+      return isStaff() ? me().role : 'none';
+    }
+    function isOwner() { return role() == 'owner'; }
+    function isCashier() { return role() == 'cashier'; }
+    function isBarber() { return role() == 'barber'; }
+    function myBarberId() { return isBarber() ? me().barberId : ''; }
+    function shopOpen() {
+      return exists(/databases/$(database)/documents/shop/config);
+    }
+
+    // الموظفين: المالك بيديرهم. أول حساب مالك مسموح قبل ما يتعمل إعداد الصالون.
+    match /staff/{uid} {
+      allow read: if isStaff() && (isOwner() || request.auth.uid == uid);
+      allow create: if request.auth.uid == uid
+        && (request.resource.data.role != 'owner' || !shopOpen());
+      allow update, delete: if isOwner();
+    }
+
+    // إعدادات الصالون: بتتقرا من كل الأجهزة، وبتتكتب من المالك.
+    match /shop/{doc} {
+      allow read: if isStaff();
+      allow write: if isOwner();
+    }
+
+    // الخدمات والأسعار: الحلاق محتاج يقراها عشان يسجل شغله، والكتابة للمالك بس.
+    match /services/{id} {
+      allow read: if isStaff();
+      allow write: if isOwner();
+    }
+
+    match /barbers/{id} {
+      allow read: if isStaff();
+      allow write: if isOwner();
+    }
+
+    // الزباين: الكاشير بيضيف، والحلاق محتاج يختار الزبون في تسجيل الخدمة.
+    match /customers/{id} {
+      allow read: if isStaff();
+      allow create: if isStaff();
+      allow update: if isOwner() || isCashier() || isBarber();
+      allow delete: if isOwner();
+    }
+
+    // الفواتير: مالك وكاشير. الحلاق بيقرا الفواتير اللي ليه فيها بس،
+    // والقواعد بتتأكد من ده على كل مستند، فالاستعلام لازم يكون مفلتر باسمه.
+    match /invoices/{id} {
+      allow read: if isOwner() || isCashier()
+        || (isBarber() && myBarberId() in resource.data.barberIds);
+      allow create: if isOwner() || isCashier();
+      allow update, delete: if isOwner();
+    }
+
+    // تذاكر الحلاق: الحلاق بيكتب، الكاشير/المالك بيحصّلوا ويقفلوا.
+    match /tickets/{id} {
+      allow read: if isStaff();
+      allow create: if isOwner() || isCashier() || isBarber();
+      allow update: if isOwner() || isCashier()
+        || (isBarber() && resource.data.barberId == myBarberId());
+      allow delete: if isOwner() || isCashier() || isBarber();
+    }
+
+    // السلف والتسويات: الحلاق بيشوف بتاعه بس.
+    match /advances/{id} {
+      allow read: if isOwner() || isCashier()
+        || (isBarber() && resource.data.barberId == myBarberId());
+      allow write: if isOwner() || isCashier();
+    }
+    match /settlements/{id} {
+      allow read: if isOwner() || isCashier()
+        || (isBarber() && resource.data.barberId == myBarberId());
+      allow write: if isOwner() || isCashier();
+    }
+
+    // الحسابات والمخزن والمعدات والمواعيد: مش شغل الحلاق.
+    match /expenses/{id} {
+      allow read, write: if isOwner() || isCashier();
+    }
+    match /stock/{id} {
+      allow read, write: if isOwner() || isCashier();
+    }
+    match /stockMoves/{id} {
+      allow read, write: if isOwner() || isCashier();
+    }
+    match /equipment/{id} {
+      allow read: if isOwner() || isCashier();
+      allow write: if isOwner();
+    }
+    match /bookings/{id} {
+      allow read: if isStaff();
+      allow create: if isStaff();
+      allow update: if isOwner() || isCashier()
+        || (isBarber() && resource.data.barberId == myBarberId());
+      allow delete: if isOwner();
+    }
+    match /messages/{id} {
+      allow read, write: if isOwner();
+    }
+  }
+}
