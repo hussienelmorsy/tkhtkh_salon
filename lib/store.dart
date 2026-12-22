@@ -113,6 +113,16 @@ class AppStore extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// بيانات العرض: بتتنادى من بيلد العرض بس (SHOTS) في main.dart. مش بتشتغل
+  /// في بيلد الأندرويد ولا في بيلد السحابة، لأن الشرط اللي بيناديها ثابت على
+  /// false وقت الترجمة فبيتشال من البيلد خالص. ومش بتكتب غير في تخزين الجهاز،
+  /// ومش بتلمس أي بيانات موجودة.
+  Future<void> seedDemoData() async {
+    if (barbers.isNotEmpty || services.isNotEmpty) return;
+    _seed();
+    await _persist();
+  }
+
   void _seed() {
     final start = DateTime(2026, 1, 1);
     barbers = [

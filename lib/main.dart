@@ -45,6 +45,13 @@ class _AppState extends State<App> {
       }
     }
     await store.load();
+    // بيلد العرض بس: بيانات تجريبية عشان لينكات ?pin= تبان مليانة.
+    // _shots ثابت وقت الترميز، فالسطر ده كله (والعلامة اللي جواه) بيتشال من
+    // بيلد الأندرويد وبيلد السحابة. العلامة موجودة عشان نتأكد بالفحص.
+    if (_shots) {
+      debugPrint('DEMO_SEED_ONLY_SHOTS_BUILD');
+      await store.seedDemoData();
+    }
   }
 
   @override
