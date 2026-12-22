@@ -2,6 +2,26 @@
 
 Arabic-first (RTL) salon app built for a real barbershop, صالون تخ تخ in المنزلة, Egypt. It runs the shop day: the cashier writes invoices, every barber's commission is calculated per service as the sale happens, and the owner gets the day sheet, the weekly settlement and the month accounts.
 
+## Live demo
+
+**https://hussienelmorsy.github.io/tkhtkh_salon/**
+
+The demo build opens on the PIN lock screen. To skip it, use a demo role link:
+
+| Role | Link | PIN |
+| --- | --- | --- |
+| Cashier | `.../tkhtkh_salon/?pin=1111&tab=0` | 1111 |
+| Owner | `.../tkhtkh_salon/?pin=3333&tab=0` | 3333 |
+| Barbers | `.../tkhtkh_salon/?pin=1001&tab=0` … `1005` | 1001–1005 |
+
+The demo runs entirely in the browser: its data lives in that browser's local storage, nothing is written to a server, and a reload starts from the shop's sample data.
+
+<p>
+<img src="docs/screenshots/01-login.png" width="240" alt="PIN lock screen">
+<img src="docs/screenshots/02-cashier.png" width="240" alt="Cashier invoice screen">
+<img src="docs/screenshots/03-owner.png" width="240" alt="Owner screen">
+</p>
+
 ## What it does
 
 **Cashier**
