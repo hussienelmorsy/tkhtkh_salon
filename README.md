@@ -12,7 +12,8 @@ The demo build opens on the PIN lock screen. To skip it, use a demo role link:
 | --- | --- | --- |
 | Cashier | `.../tkhtkh_salon/?pin=1111&tab=0` | 1111 |
 | Owner | `.../tkhtkh_salon/?pin=3333&tab=0` | 3333 |
-| Barbers | `.../tkhtkh_salon/?pin=1001&tab=0` … `1005` | 1001–1005 |
+
+The barber codes (1001–1005) open the barber screen, which on a fresh device shows its "this account is not linked to a barber yet" state, because the demo device starts with no barber list. Add a barber from the owner's barbers screen and the code works.
 
 The demo runs entirely in the browser: its data lives in that browser's local storage, nothing is written to a server, and a reload starts from the shop's sample data.
 
