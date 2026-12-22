@@ -1585,7 +1585,8 @@ class BarberHomeScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final s = store;
-    final b = s.me!;
+    final b = s.me;
+    if (b == null) return _NoBarberScreen(store: s);
     final day = DateTime.now();
     final d = s.daySheet(b, day);
     final w = s.weekSheet(b, day);
@@ -1773,4 +1774,55 @@ class BarberHomeScreen extends StatelessWidget {
           Text(l, style: const TextStyle(fontSize: 11, color: kMuted)),
         ]),
       );
+}
+
+/// بتظهر لما حساب الموظف يكون حلاق لكن مفيش حلاق بالكود ده على الجهاز
+/// (جهاز لسه مفيهوش قائمة حلاقين، أو الحلاق اتشال). بدل ما الشاشة تقع.
+class _NoBarberScreen extends StatelessWidget {
+  final AppStore store;
+  const _NoBarberScreen({required this.store});
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      backgroundColor: kBg,
+      appBar: AppBar(
+        backgroundColor: kBg,
+        bottom: const PreferredSize(preferredSize: Size.fromHeight(6), child: BarberPole()),
+        title: const Text('تخ تخ', style: TextStyle(fontWeight: FontWeight.w800, letterSpacing: 1)),
+        actions: [
+          IconButton(tooltip: 'خروج', onPressed: store.logout,
+              icon: const Icon(Icons.lock_outline, size: 18, color: kMuted)),
+        ],
+      ),
+      body: SafeArea(child: Center(child: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 420),
+        child: Padding(
+          padding: const EdgeInsets.all(20),
+          child: Card0(pad: const EdgeInsets.all(22), child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const Icon(Icons.person_off_outlined, color: kGold, size: 34),
+              const SizedBox(height: 14),
+              const Text('الحساب ده مش مربوط بحلاق على الجهاز ده',
+                  style: TextStyle(fontSize: 16, fontWeight: FontWeight.w800, color: kSilver)),
+              const SizedBox(height: 10),
+              const Text(
+                'دخلت بكود حلاق، بس مفيش حلاق بالكود ده مسجل على الجهاز ده. '
+                'خلي المالك يضيف حسابك من شاشة الحلاقين، وبعد كده ادخل تاني.',
+                style: TextStyle(fontSize: 13, color: kMuted, height: 1.6),
+              ),
+              const SizedBox(height: 18),
+              SizedBox(width: double.infinity, child: FilledButton(
+                style: FilledButton.styleFrom(backgroundColor: kGold, foregroundColor: kBg),
+                onPressed: store.logout,
+                child: const Text('خروج', style: TextStyle(fontWeight: FontWeight.w800)),
+              )),
+            ],
+          )),
+        ),
+      ))),
+    );
+  }
 }

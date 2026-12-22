@@ -60,7 +60,7 @@ class AppStore extends ChangeNotifier {
   bool get canDiscount => role?.canDiscount ?? false;
   bool get canSeeReports => role?.canSeeReports ?? false;
   bool get isOwner => role?.isOwner ?? false;
-  Barber? get me => barberId == null ? null : barber(barberId!);
+  Barber? get me => barberOrNull(barberId);
 
   Future<void> load() async {
     final p = await SharedPreferences.getInstance();
@@ -550,6 +550,16 @@ class AppStore extends ChangeNotifier {
   // ---------- الحلاقين ----------
 
   Barber barber(String id) => barbers.firstWhere((b) => b.id == id);
+
+  /// زي [barber] بس بترجع null بدل ما ترمي استثناء لما الحلاق مش موجود في
+  /// القائمة: حساب موظف على جهاز لسه مفيهوش حلاقين، أو حلاق اتشال من الصالون.
+  Barber? barberOrNull(String? id) {
+    if (id == null) return null;
+    for (final b in barbers) {
+      if (b.id == id) return b;
+    }
+    return null;
+  }
   Customer? customerOrNull(String id) {
     for (final c in customers) { if (c.id == id) return c; }
     return null;
