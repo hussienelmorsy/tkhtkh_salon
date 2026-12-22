@@ -120,6 +120,33 @@ class AppStore extends ChangeNotifier {
   Future<void> seedDemoData() async {
     if (barbers.isNotEmpty || services.isNotEmpty) return;
     _seed();
+    // الفواتير التجريبية بتتحط في شيفت النهاردة، عشان شاشة الحلاق وكشف اليوم
+    // يبانوا مليانين مهما كان وقت فتح العرض.
+    final now = DateTime.now();
+    final slots = [
+      DateTime(now.year, now.month, now.day, 14, 20),
+      DateTime(now.year, now.month, now.day, 15, 10),
+      DateTime(now.year, now.month, now.day, 16, 0),
+      DateTime(now.year, now.month, now.day, 16, 40),
+    ];
+    invoices = [
+      for (var i = 0; i < invoices.length; i++)
+        Invoice(
+          id: invoices[i].id,
+          at: i < slots.length ? slots[i] : invoices[i].at,
+          customerId: invoices[i].customerId,
+          customerName: invoices[i].customerName,
+          lines: invoices[i].lines,
+          tip: invoices[i].tip,
+          tipBarberId: invoices[i].tipBarberId,
+          payment: invoices[i].payment,
+          isReward: invoices[i].isReward,
+          discount: invoices[i].discount,
+          discountKind: invoices[i].discountKind,
+          discountValue: invoices[i].discountValue,
+          discountBy: invoices[i].discountBy,
+        ),
+    ];
     await _persist();
   }
 

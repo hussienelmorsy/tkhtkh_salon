@@ -21,6 +21,10 @@ void main() {
     s.login('1001');
     expect(s.me, isNotNull);
     expect(s.me!.id, 'b1');
+    // شغل النهاردة لازم يبان في كشف يوم الحلاق
+    final day = s.daySheet(s.me!, DateTime.now());
+    expect(day['visits'] as int, greaterThan(0));
+    expect(day['revenue'] as int, greaterThan(0));
   });
 
   test('بيانات العرض مش بتلمس بيانات موجودة', () async {
