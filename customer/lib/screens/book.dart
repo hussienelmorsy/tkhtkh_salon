@@ -240,8 +240,11 @@ class _BookScreenState extends State<BookScreen> {
                           const SizedBox(width: 3),
                           Text('${b.rating}', style: const TextStyle(fontSize: 11, color: kSilver)),
                           const SizedBox(width: 8),
-                          Text(freeLabel,
-                              style: TextStyle(fontSize: 11, color: freeOk ? kMuted : kRed)),
+                          Flexible(
+                            child: Text(freeLabel,
+                                maxLines: 1, overflow: TextOverflow.ellipsis,
+                                style: TextStyle(fontSize: 11, color: freeOk ? kMuted : kRed)),
+                          ),
                         ]),
                       ],
                     ),
@@ -269,7 +272,7 @@ class _BookScreenState extends State<BookScreen> {
       children: [
         const SectionTitle('٣ · اختار الميعاد'),
         SizedBox(
-          height: 64,
+          height: 78,
           child: ListView.separated(
             scrollDirection: Axis.horizontal,
             itemCount: 7,
@@ -282,22 +285,29 @@ class _BookScreenState extends State<BookScreen> {
                 child: Container(
                   width: 62,
                   alignment: Alignment.center,
+                  padding: const EdgeInsets.symmetric(vertical: 6),
                   decoration: BoxDecoration(
                     color: sel ? kGold : kSurface,
                     borderRadius: BorderRadius.circular(14),
                     border: Border.all(color: sel ? kGold : kLine),
                   ),
                   child: Column(
+                    mainAxisSize: MainAxisSize.min,
                     mainAxisAlignment: MainAxisAlignment.center,
                     children: [
-                      Text(dayName(d),
-                          style: TextStyle(fontSize: 11, color: sel ? kBg : kMuted)),
+                      FittedBox(
+                        fit: BoxFit.scaleDown,
+                        child: Text(dayName(d), maxLines: 1, softWrap: false,
+                            style: TextStyle(fontSize: 11, color: sel ? kBg : kMuted)),
+                      ),
                       const SizedBox(height: 2),
                       Text('${d.day}',
                           style: TextStyle(fontSize: 16, fontWeight: FontWeight.w800, color: sel ? kBg : kSilver)),
-                      Text(kMonthNames[d.month - 1],
-                          maxLines: 1,
-                          style: TextStyle(fontSize: 8.5, color: sel ? kBg.withValues(alpha: 0.75) : kMuted)),
+                      FittedBox(
+                        fit: BoxFit.scaleDown,
+                        child: Text(kMonthNames[d.month - 1], maxLines: 1, softWrap: false,
+                            style: TextStyle(fontSize: 8.5, color: sel ? kBg.withValues(alpha: 0.75) : kMuted)),
+                      ),
                     ],
                   ),
                 ),
@@ -343,12 +353,15 @@ class _BookScreenState extends State<BookScreen> {
                     borderRadius: BorderRadius.circular(12),
                     border: Border.all(color: sel ? kGold : kLine),
                   ),
-                  child: Text(timeLabel(t),
-                      style: TextStyle(
-                        fontSize: 12.5,
-                        fontWeight: FontWeight.w700,
-                        color: sel ? kBg : kSilver,
-                      )),
+                  child: FittedBox(
+                    fit: BoxFit.scaleDown,
+                    child: Text(timeLabel(t), maxLines: 1, softWrap: false,
+                        style: TextStyle(
+                          fontSize: 12.5,
+                          fontWeight: FontWeight.w700,
+                          color: sel ? kBg : kSilver,
+                        )),
+                  ),
                 ),
               );
             }).toList(),

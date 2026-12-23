@@ -68,4 +68,37 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.textContaining('احجز مع'), findsOneWidget);
   });
+
+  testWidgets('فلو الحجز كامل: خدمة ثم حلاق ثم وقت ثم تأكيد', (tester) async {
+    await tester.binding.setSurfaceSize(const Size(420, 1700));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    await tester.pumpWidget(const CustomerApp());
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('ادخل بحساب جوجل'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('احجز كرسي'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('اختار خدمة الأول عشان تكمل.'), findsOneWidget);
+    await tester.tap(find.text('حلاقة شعر'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('التالي'));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('كريم فتحي'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('التالي'));
+    await tester.pumpAndSettle();
+
+    final slot = find.byWidgetPredicate((w) =>
+        w is Text && w.data != null && RegExp(r'^\d{1,2}:\d{2} [صم]$').hasMatch(w.data!));
+    expect(slot, findsWidgets);
+    await tester.tap(slot.first);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('أكّد الحجز'));
+    await tester.pumpAndSettle();
+
+    expect(find.textContaining('اتحجز'), findsOneWidget);
+    expect(find.textContaining('TK-'), findsOneWidget);
+  });
 }
