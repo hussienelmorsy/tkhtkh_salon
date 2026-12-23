@@ -1,4 +1,5 @@
 import 'package:material_ui/material_ui.dart';
+import 'package:url_launcher/url_launcher.dart';
 import '../store.dart';
 import '../theme.dart';
 
@@ -54,6 +55,22 @@ class ProfileScreen extends StatelessWidget {
             _row(Icons.cake_outlined, 'عيد ميلادك', me.birthMonth == 0 ? 'مش مسجل' : '${me.birthDay} ${kMonthNames[me.birthMonth - 1]}'),
             _divider(),
             _row(Icons.style_outlined, 'أختامك', '${store.stamps} من 10'),
+          ]),
+        ),
+        const SizedBox(height: 14),
+        BrandCard(
+          onTap: () => _openShopPage(context),
+          child: Row(children: [
+            const Icon(Icons.storefront_outlined, size: 17, color: kGold),
+            const SizedBox(width: 10),
+            const Expanded(
+              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                Text('صفحة المحل', style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: kSilver)),
+                Text('العروض والصور وأوقات العمل على إنستجرام',
+                    style: TextStyle(fontSize: 10.5, color: kMuted, height: 1.6)),
+              ]),
+            ),
+            const Icon(Icons.open_in_new, size: 15, color: kMuted),
           ]),
         ),
         const SizedBox(height: 14),
@@ -114,6 +131,17 @@ class ProfileScreen extends StatelessWidget {
     );
     if (embedded) return body;
     return Scaffold(backgroundColor: kBg, appBar: AppBar(title: const Text('حسابي')), body: SafeArea(child: body));
+  }
+
+  Future<void> _openShopPage(BuildContext context) async {
+    final messenger = ScaffoldMessenger.of(context);
+    final ok = await launchUrl(
+      Uri.parse('https://www.instagram.com/tkhtkh.salon'),
+      mode: LaunchMode.externalApplication,
+    );
+    if (!ok) {
+      messenger.showSnackBar(const SnackBar(content: Text('مش قادر يفتح الصفحة على الجهاز ده.')));
+    }
   }
 
   Widget _row(IconData icon, String k, String v) => Padding(
