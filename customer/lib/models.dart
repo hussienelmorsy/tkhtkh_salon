@@ -80,6 +80,12 @@ class Booking {
 
   DateTime get end => start.add(Duration(minutes: minutes));
 
+  /// رقم مرجعي قصير، بيتقال للكاشير عشان يلاقي الحجز بسرعة.
+  String get ref {
+    final n = id.codeUnits.fold<int>(0, (a, c) => (a * 31 + c) % 9000) + 1000;
+    return 'TK-$n';
+  }
+
   Map<String, dynamic> toJson() => {
     'id': id, 'customerId': customerId, 'barberId': barberId, 'barberName': barberName,
     'serviceId': serviceId, 'serviceName': serviceName,

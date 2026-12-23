@@ -6,7 +6,10 @@ import '../models.dart';
 class BookScreen extends StatefulWidget {
   final AppStore store;
   final int initialStep;
-  const BookScreen({super.key, required this.store, this.initialStep = 1});
+  final String? initialBarberId;
+  final VoidCallback? onGoBookings;
+  const BookScreen({super.key, required this.store, this.initialStep = 1,
+      this.initialBarberId, this.onGoBookings});
   @override
   State<BookScreen> createState() => _BookScreenState();
 }
@@ -24,13 +27,43 @@ class _BookScreenState extends State<BookScreen> {
     final now = DateTime.now();
     day = DateTime(now.year, now.month, now.day);
     if (step > 1) service = widget.store.services[1];
-    if (step > 1) {
-      barber = widget.store.barbers.firstWhere((b) => b.id == widget.store.me.barberId,
+    if (step > 1 || widget.initialBarberId != null) {
+      final want = widget.initialBarberId ?? widget.store.me.barberId;
+      barber = widget.store.barbers.firstWhere((b) => b.id == want,
           orElse: () => widget.store.barbers.first);
     }
   }
 
-  List<DateTime> get _days => List.generate(7, (i) => day.add(Duration(days: i)));
+  List<DateTime> get _days {
+    final now = DateTime.now();
+    final base = DateTime(now.year, now.month, now.day);
+    return List.generate(7, (i) => base.add(Duration(days: i)));
+  }
+
+  /// «فاضي النهاردة» أو «أقرب ميعاد ...» — عشان ما يقولش مشغول وهو عنده أوقات بكرة.
+  (String, bool) _availability(Barber b) {
+    final mins = service?.minutes ?? 30;
+    final today = widget.store.slotsFor(barberId: b.id, day: _days.first, minutes: mins);
+    if (today.isNotEmpty) return ('${today.length} ميعاد فاضي النهاردة', true);
+    for (var i = 1; i < 7; i++) {
+      final s = widget.store.slotsFor(barberId: b.id, day: _days[i], minutes: mins);
+      if (s.isNotEmpty) return ('أقرب ميعاد ${dayName(_days[i])} ${_days[i].day}', true);
+    }
+    return ('مفيش أوقات الأسبوع ده', false);
+  }
+
+  /// أول يوم (من 7) فيه وقت فاضي، غير اليوم المختار.
+  int? _nearestFreeDay() {
+    if (barber == null || service == null) return null;
+    for (var i = 0; i < 7; i++) {
+      final d = _days[i];
+      if (d.day == day.day && d.month == day.month) continue;
+      if (widget.store.slotsFor(barberId: barber!.id, day: d, minutes: service!.minutes).isNotEmpty) {
+        return i;
+      }
+    }
+    return null;
+  }
 
   void _next() {
     if (step == 1 && service == null) return;
@@ -46,12 +79,37 @@ class _BookScreenState extends State<BookScreen> {
     }
   }
 
+  bool _clashes(DateTime start) {
+    final end = start.add(Duration(minutes: service?.minutes ?? 30));
+    return widget.store.myBookings.any((b) =>
+        b.status == 'upcoming' && b.start.isBefore(end) && b.end.isAfter(start));
+  }
+
   Future<void> _confirm() async {
     if (service == null || barber == null || slot == null) return;
+    if (_clashes(slot!)) {
+      await showDialog(
+        context: context,
+        builder: (_) => AlertDialog(
+          backgroundColor: kSurface2,
+          title: const Text('عندك ميعاد في نفس الوقت', style: TextStyle(color: kSilver, fontSize: 16)),
+          content: const Text('الوقت ده متعارض مع ميعاد محجوز عندك. الغيه الأول من «مواعيدي» وبعدين احجز.',
+              style: TextStyle(color: kMuted, fontSize: 13, height: 1.6)),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(context), child: const Text('تمام')),
+          ],
+        ),
+      );
+      return;
+    }
     final b = await widget.store.book(barber: barber!, service: service!, start: slot!);
     if (!mounted) return;
     Navigator.of(context).pushReplacement(MaterialPageRoute(
-      builder: (_) => BookedScreen(store: widget.store, booking: b),
+      builder: (_) => BookedScreen(
+        store: widget.store,
+        booking: b,
+        onGoBookings: widget.onGoBookings,
+      ),
     ));
   }
 
@@ -121,6 +179,13 @@ class _BookScreenState extends State<BookScreen> {
         }),
         const SizedBox(height: 8),
         GoldButton(label: 'التالي', onTap: service == null ? null : _next),
+        if (service == null) ...[
+          const SizedBox(height: 8),
+          const Center(
+            child: Text('اختار خدمة الأول عشان تكمل.',
+                style: TextStyle(fontSize: 11, color: kMuted)),
+          ),
+        ],
       ],
     );
   }
@@ -133,7 +198,7 @@ class _BookScreenState extends State<BookScreen> {
         const SectionTitle('٢ · اختار الحلاق'),
         ...widget.store.barbers.map((b) {
           final sel = barber?.id == b.id;
-          final free = widget.store.slotsFor(barberId: b.id, day: _days.first, minutes: service?.minutes ?? 30).length;
+          final (freeLabel, freeOk) = _availability(b);
           return Padding(
             padding: const EdgeInsets.only(bottom: 8),
             child: BrandCard(
@@ -159,7 +224,11 @@ class _BookScreenState extends State<BookScreen> {
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         Row(children: [
-                          Text(b.name, style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w700, color: kSilver)),
+                          Flexible(
+                            child: Text(b.name,
+                                maxLines: 1, overflow: TextOverflow.ellipsis,
+                                style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w700, color: kSilver)),
+                          ),
                           const SizedBox(width: 6),
                           if (widget.store.me.barberId == b.id) const Chip3('حلاقك', color: kCopper),
                         ]),
@@ -171,8 +240,8 @@ class _BookScreenState extends State<BookScreen> {
                           const SizedBox(width: 3),
                           Text('${b.rating}', style: const TextStyle(fontSize: 11, color: kSilver)),
                           const SizedBox(width: 8),
-                          Text(free > 0 ? '$free ميعاد فاضي النهاردة' : 'مشغول النهاردة',
-                              style: TextStyle(fontSize: 11, color: free > 0 ? kMuted : kRed)),
+                          Text(freeLabel,
+                              style: TextStyle(fontSize: 11, color: freeOk ? kMuted : kRed)),
                         ]),
                       ],
                     ),
@@ -226,8 +295,9 @@ class _BookScreenState extends State<BookScreen> {
                       const SizedBox(height: 2),
                       Text('${d.day}',
                           style: TextStyle(fontSize: 16, fontWeight: FontWeight.w800, color: sel ? kBg : kSilver)),
-                      Text(kMonthNames[d.month - 1].substring(0, 3),
-                          style: TextStyle(fontSize: 9, color: sel ? kBg.withValues(alpha: 0.7) : kMuted)),
+                      Text(kMonthNames[d.month - 1],
+                          maxLines: 1,
+                          style: TextStyle(fontSize: 8.5, color: sel ? kBg.withValues(alpha: 0.75) : kMuted)),
                     ],
                   ),
                 ),
@@ -246,6 +316,14 @@ class _BookScreenState extends State<BookScreen> {
                   style: const TextStyle(fontSize: 13, color: kSilver)),
               const SizedBox(height: 4),
               const Text('جرّب يوم تاني أو حلاق تاني.', style: TextStyle(fontSize: 11, color: kMuted)),
+              if (_nearestFreeDay() != null) ...[
+                const SizedBox(height: 12),
+                GhostButton(
+                  label: 'أقرب ميعاد فاضي: ${dayName(_days[_nearestFreeDay()!])} ${_days[_nearestFreeDay()!].day}',
+                  icon: Icons.fast_forward,
+                  onTap: () => setState(() { day = _days[_nearestFreeDay()!]; slot = null; }),
+                ),
+              ],
             ]),
           )
         else
@@ -353,7 +431,8 @@ class _Stepper extends StatelessWidget {
 class BookedScreen extends StatelessWidget {
   final AppStore store;
   final Booking booking;
-  const BookedScreen({super.key, required this.store, required this.booking});
+  final VoidCallback? onGoBookings;
+  const BookedScreen({super.key, required this.store, required this.booking, this.onGoBookings});
 
   @override
   Widget build(BuildContext context) {
@@ -397,6 +476,8 @@ class BookedScreen extends StatelessWidget {
                     _row('الخدمة', '${booking.serviceName} · ${booking.price} ج'),
                     _divider(),
                     _row('الحلاق', booking.barberName),
+                    _divider(),
+                    _row('رقم الحجز', booking.ref),
                   ],
                 ),
               ),
@@ -406,7 +487,10 @@ class BookedScreen extends StatelessWidget {
               GhostButton(
                 label: 'شوف مواعيدي',
                 icon: Icons.event,
-                onTap: () => Navigator.of(context).popUntil((r) => r.isFirst),
+                onTap: () {
+                  Navigator.of(context).popUntil((r) => r.isFirst);
+                  onGoBookings?.call();
+                },
               ),
             ],
           ),

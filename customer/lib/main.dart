@@ -82,7 +82,8 @@ class _ShotHost extends StatelessWidget {
           body: SafeArea(child: LoyaltyScreen(store: store, embedded: true)),
         );
       case 'book':
-        return BookScreen(store: store, initialStep: int.tryParse(q['step'] ?? '1') ?? 1);
+        return BookScreen(store: store, initialStep: int.tryParse(q['step'] ?? '1') ?? 1,
+            onGoBookings: () {});
       case 'booked':
         return BookedScreen(
           store: store,
@@ -120,18 +121,27 @@ class RootShell extends StatefulWidget {
 class _RootShellState extends State<RootShell> {
   late int tab = widget.initialTab;
 
-  void _openBook() {
+  void _openBook({String? barberId}) {
     Navigator.of(context).push(MaterialPageRoute(
-      builder: (_) => BookScreen(store: widget.store),
+      builder: (_) => BookScreen(
+        store: widget.store,
+        initialBarberId: barberId,
+        onGoBookings: () => setState(() => tab = 2),
+      ),
     ));
   }
 
   @override
   Widget build(BuildContext context) {
     final pages = [
-      HomeScreen(store: widget.store, onBook: _openBook, onTab: (i) => setState(() => tab = i)),
+      HomeScreen(
+        store: widget.store,
+        onBook: () => _openBook(),
+        onBookWithBarber: (id) => _openBook(barberId: id),
+        onTab: (i) => setState(() => tab = i),
+      ),
       LoyaltyScreen(store: widget.store, embedded: true),
-      BookingsScreen(store: widget.store, embedded: true, onBook: _openBook),
+      BookingsScreen(store: widget.store, embedded: true, onBook: () => _openBook()),
       ProfileScreen(store: widget.store, embedded: true),
     ];
     return Scaffold(

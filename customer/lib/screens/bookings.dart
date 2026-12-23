@@ -81,17 +81,25 @@ class _UpcomingCard extends StatelessWidget {
             Row(children: [
               const Icon(Icons.event_available, size: 15, color: kCopper),
               const SizedBox(width: 6),
-              Text(dateLabel(booking.start),
-                  style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w800, color: kCream)),
-              const Spacer(),
+              Flexible(
+                child: Text(dateLabel(booking.start),
+                    maxLines: 1, overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w800, color: kCream)),
+              ),
+              const SizedBox(width: 8),
               Text(timeLabel(booking.start),
                   style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w800, color: kCream)),
             ]),
             const SizedBox(height: 8),
             Text('${booking.serviceName} · ${booking.minutes} دقيقة · ${booking.price} ج',
                 style: const TextStyle(fontSize: 12, color: kCream, height: 1.6)),
-            Text('مع ${booking.barberName}',
-                style: TextStyle(fontSize: 12, color: kCream.withValues(alpha: 0.8))),
+            Row(children: [
+              Text('مع ${booking.barberName}',
+                  style: TextStyle(fontSize: 12, color: kCream.withValues(alpha: 0.8))),
+              const Spacer(),
+              Text('رقم الحجز ${booking.ref}',
+                  style: TextStyle(fontSize: 11, color: kCream.withValues(alpha: 0.65))),
+            ]),
             const SizedBox(height: 12),
             Row(children: [
               Expanded(
@@ -124,7 +132,13 @@ class _UpcomingCard extends StatelessWidget {
         actions: [
           TextButton(onPressed: () => Navigator.pop(context), child: const Text('رجوع')),
           TextButton(
-            onPressed: () { store.cancelBooking(booking.id); Navigator.pop(context); },
+            onPressed: () {
+              store.cancelBooking(booking.id);
+              Navigator.pop(context);
+              ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+                content: Text('اتلغى الميعاد، والكرسي رجع فاضي.'),
+              ));
+            },
             child: const Text('إلغاء الميعاد', style: TextStyle(color: kRed)),
           ),
         ],

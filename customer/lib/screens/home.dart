@@ -9,8 +9,10 @@ import 'offers.dart';
 class HomeScreen extends StatelessWidget {
   final AppStore store;
   final VoidCallback onBook;
+  final void Function(String barberId) onBookWithBarber;
   final void Function(int) onTab;
-  const HomeScreen({super.key, required this.store, required this.onBook, required this.onTab});
+  const HomeScreen({super.key, required this.store, required this.onBook,
+      required this.onBookWithBarber, required this.onTab});
 
   @override
   Widget build(BuildContext context) {
@@ -97,17 +99,17 @@ class HomeScreen extends StatelessWidget {
         const SectionTitle('على السريع'),
         Row(
           children: [
-            Expanded(child: _Tile(icon: Icons.event_note, label: 'مواعيدي', onTap: () => onTab(2))),
+            Expanded(child: _Tile(key: const ValueKey('tile-bookings'), icon: Icons.event_note, label: 'مواعيدي', onTap: () => onTab(2))),
             const SizedBox(width: 10),
-            Expanded(child: _Tile(icon: Icons.history, label: 'زياراتي', onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => VisitsScreen(store: store))))),
+            Expanded(child: _Tile(key: const ValueKey('tile-visits'), icon: Icons.history, label: 'زياراتي', onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => VisitsScreen(store: store))))),
           ],
         ),
         const SizedBox(height: 10),
         Row(
           children: [
-            Expanded(child: _Tile(icon: Icons.local_offer, label: 'العروض', onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => OffersScreen(store: store))))),
+            Expanded(child: _Tile(key: const ValueKey('tile-offers'), icon: Icons.local_offer, label: 'العروض', onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => OffersScreen(store: store))))),
             const SizedBox(width: 10),
-            Expanded(child: _Tile(icon: Icons.content_cut, label: 'حلاقك', onTap: () => onBook())),
+            Expanded(child: _Tile(key: const ValueKey('tile-barber'), icon: Icons.content_cut, label: 'حلاقك', onTap: () => _barberSheet(context, barber))),
           ],
         ),
         const SizedBox(height: 22),
@@ -130,10 +132,12 @@ class HomeScreen extends StatelessWidget {
                       const Icon(Icons.star, size: 14, color: kGold),
                       const SizedBox(width: 4),
                       Text('${barber.rating}', style: const TextStyle(fontSize: 12, color: kSilver)),
-                      const SizedBox(width: 10),
-                      Text('ملاحظتك: ${store.me.cutNote}',
-                          style: const TextStyle(fontSize: 11, color: kMuted)),
                     ]),
+                    const SizedBox(height: 4),
+                    Text('ملاحظتك: ${store.me.cutNote}',
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(fontSize: 11, color: kMuted, height: 1.5)),
                   ],
                 ),
               ),
@@ -148,6 +152,79 @@ class HomeScreen extends StatelessWidget {
               style: TextStyle(fontSize: 11, color: kMuted)),
         ),
       ],
+    );
+  }
+
+  void _barberSheet(BuildContext context, Barber barber) {
+    showModalBottomSheet(
+      context: context,
+      backgroundColor: kSurface,
+      shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(20))),
+      builder: (sheetContext) => Padding(
+        padding: const EdgeInsets.fromLTRB(20, 16, 20, 26),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Center(
+              child: Container(width: 40, height: 4,
+                  decoration: BoxDecoration(color: kLine, borderRadius: BorderRadius.circular(4))),
+            ),
+            const SizedBox(height: 18),
+            Row(children: [
+              Container(
+                width: 52, height: 52,
+                alignment: Alignment.center,
+                decoration: BoxDecoration(
+                  color: kGold.withValues(alpha: 0.14), shape: BoxShape.circle,
+                  border: Border.all(color: kGold.withValues(alpha: 0.5)),
+                ),
+                child: Text(barber.initial,
+                    style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w800, color: kGold)),
+              ),
+              const SizedBox(width: 14),
+              Expanded(
+                child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  Text(barber.name,
+                      style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w800, color: kSilver)),
+                  const SizedBox(height: 2),
+                  Text(barber.specialty, style: const TextStyle(fontSize: 12, color: kMuted)),
+                  const SizedBox(height: 4),
+                  Row(children: [
+                    const Icon(Icons.star, size: 13, color: kGold),
+                    const SizedBox(width: 4),
+                    Text('${barber.rating}', style: const TextStyle(fontSize: 12, color: kSilver)),
+                    const SizedBox(width: 10),
+                    Text('كرسي ${barber.chair}', style: const TextStyle(fontSize: 11, color: kMuted)),
+                  ]),
+                ]),
+              ),
+            ]),
+            const SizedBox(height: 16),
+            Container(
+              padding: const EdgeInsets.all(12),
+              decoration: BoxDecoration(color: kSurface2, borderRadius: BorderRadius.circular(12)),
+              child: Row(children: [
+                const Icon(Icons.notes, size: 15, color: kMuted),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Text('ملاحظتك عنده: ${store.me.cutNote}',
+                      style: const TextStyle(fontSize: 12, color: kSilver, height: 1.6)),
+                ),
+              ]),
+            ),
+            const SizedBox(height: 16),
+            GoldButton(
+              label: 'احجز مع ${barber.name.split(' ').first}',
+              icon: Icons.event_available,
+              onTap: () {
+                Navigator.pop(sheetContext);
+                onBookWithBarber(barber.id);
+              },
+            ),
+          ],
+        ),
+      ),
     );
   }
 
@@ -211,7 +288,13 @@ class _NextCard extends StatelessWidget {
                       actions: [
                         TextButton(onPressed: () => Navigator.pop(context), child: const Text('رجوع')),
                         TextButton(
-                          onPressed: () { store.cancelBooking(booking.id); Navigator.pop(context); },
+                          onPressed: () {
+                            store.cancelBooking(booking.id);
+                            Navigator.pop(context);
+                            ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+                              content: Text('اتلغى الميعاد، والكرسي رجع فاضي.'),
+                            ));
+                          },
                           child: const Text('إلغاء الميعاد', style: TextStyle(color: kRed)),
                         ),
                       ],
@@ -279,7 +362,7 @@ class _Tile extends StatelessWidget {
   final IconData icon;
   final String label;
   final VoidCallback onTap;
-  const _Tile({required this.icon, required this.label, required this.onTap});
+  const _Tile({super.key, required this.icon, required this.label, required this.onTap});
   @override
   Widget build(BuildContext context) {
     return BrandCard(

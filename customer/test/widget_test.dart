@@ -1,6 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:shared_preferences/shared_preferences.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:tkhtkh_customer/main.dart';
 import 'package:tkhtkh_customer/store.dart';
 
@@ -55,5 +55,17 @@ void main() {
     await tester.tap(find.text('ادخل بحساب جوجل'));
     await tester.pumpAndSettle();
     expect(find.text('احجز كرسي'), findsWidgets);
+  });
+
+  testWidgets('كارت الحلاق بيفتح من الرئيسية وفيه زرار حجز', (tester) async {
+    await tester.binding.setSurfaceSize(const Size(420, 1500));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    await tester.pumpWidget(const CustomerApp());
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('ادخل بحساب جوجل'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('tile-barber')));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('احجز مع'), findsOneWidget);
   });
 }
