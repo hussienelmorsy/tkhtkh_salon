@@ -1,0 +1,48 @@
+import 'package:flutter_test/flutter_test.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+import 'package:tkhtkh_customer/store.dart';
+
+void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+
+  setUp(() => SharedPreferences.setMockInitialValues({}));
+
+  test('البيانات التجريبية بتحمّل والكارت والأوقات مظبوطة', () async {
+    final store = AppStore();
+    await store.load();
+    expect(store.loaded, isTrue);
+    expect(store.services, isNotEmpty);
+    expect(store.barbers, isNotEmpty);
+    expect(store.stamps, 9);
+    expect(store.stampsToNext, 1);
+    expect(store.visitCount, 6);
+    expect(store.totalSpent, 680);
+    expect(store.nextBooking, isNotNull);
+  });
+
+  test('الحجز بيضيف ميعاد وبيلغي الأوقات المتعارضة', () async {
+    final store = AppStore();
+    await store.load();
+    final barber = store.barbers.first;
+    final service = store.services.first;
+    final tomorrow = DateTime.now().add(const Duration(days: 1));
+    final day = DateTime(tomorrow.year, tomorrow.month, tomorrow.day);
+
+    final slots = store.slotsFor(barberId: barber.id, day: day, minutes: service.minutes);
+    expect(slots, isNotEmpty);
+    final pick = slots.first;
+    final before = store.slotsFor(barberId: barber.id, day: day, minutes: service.minutes).length;
+
+    final b = await store.book(barber: barber, service: service, start: pick);
+    expect(b.status, 'upcoming');
+    expect(store.myBookings.any((x) => x.id == b.id), isTrue);
+
+    final after = store.slotsFor(barberId: barber.id, day: day, minutes: service.minutes);
+    expect(after.length, lessThan(before));
+    expect(after.contains(pick), isFalse);
+
+    await store.cancelBooking(b.id);
+    expect(store.myBookings.firstWhere((x) => x.id == b.id).status, 'cancelled');
+    expect(store.slotsFor(barberId: barber.id, day: day, minutes: service.minutes).contains(pick), isTrue);
+  });
+}
