@@ -1,5 +1,7 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:tkhtkh_customer/main.dart';
 import 'package:tkhtkh_customer/store.dart';
 
 void main() {
@@ -44,5 +46,14 @@ void main() {
     await store.cancelBooking(b.id);
     expect(store.myBookings.firstWhere((x) => x.id == b.id).status, 'cancelled');
     expect(store.slotsFor(barberId: barber.id, day: day, minutes: service.minutes).contains(pick), isTrue);
+  });
+
+  testWidgets('زرار جوجل بيدخل على الرئيسية', (tester) async {
+    await tester.pumpWidget(const CustomerApp());
+    await tester.pumpAndSettle();
+    expect(find.text('ادخل بحساب جوجل'), findsOneWidget);
+    await tester.tap(find.text('ادخل بحساب جوجل'));
+    await tester.pumpAndSettle();
+    expect(find.text('احجز كرسي'), findsWidgets);
   });
 }
