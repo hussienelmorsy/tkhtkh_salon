@@ -6,6 +6,10 @@ Arabic-first (RTL) salon app built for a real barbershop, صالون تخ تخ i
 
 **https://hussienelmorsy.github.io/tkhtkh_salon/**
 
+**Customer app (phase 2):** https://hussienelmorsy.github.io/tkhtkh_salon/customer/ — the salon
+customer's side (stamp card, visits, booking a chair), a separate Flutter app in [customer/](customer/README.md),
+on test data for now.
+
 The demo build opens on the PIN lock screen. To skip it, use a demo role link:
 
 | Role | Link | PIN |
