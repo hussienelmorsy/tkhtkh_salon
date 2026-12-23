@@ -35,7 +35,10 @@ class _AppState extends State<App> {
   }
 
   Future<void> _boot() async {
-    if (Cloud.configured) {
+    // بيلد العرض (SHOTS) محلي بالكامل: مفيش Firebase خالص، فالصفحة المنشورة
+    // ما تقدرش تقرا ولا تكتب في مشروع صاحب الصالون. _shots ثابت وقت الترميز،
+    // ففي بيلد الأندرويد/السحابة الشرط بيرجع زي ما كان بالظبط.
+    if (!_shots && Cloud.configured) {
       AppStore.cloudFirst = true;
       try {
         final c = await Cloud.init();
