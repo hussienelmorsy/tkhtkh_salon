@@ -66,4 +66,43 @@ void main() {
     expect(s.serviceById(sv.id)!.price, 70);
     expect(s.serviceById(sv.id)!.minutes, 20);
   });
+
+  test('زيارة المكافأة: الفاتورة صفر والحلاق بياخد عمولته على السعر', () async {
+    SharedPreferences.setMockInitialValues({});
+    final s = AppStore();
+    await s.load();
+    s.login('1111'); // كاشير
+    // تاريخ بعيد عن بيانات العرض عشان الأرقام تبقى للفاتورة دي بس
+    final at = DateTime(2027, 6, 15, 16);
+    final inv = await s.addInvoice(
+      customerId: 'c1',
+      items: [{'service': s.serviceById('s1'), 'parts': [{'id': 'b1', 'share': 1.0}]}],
+      tip: 0, tipBarberId: null, payment: 'كاش', at: at, isReward: true,
+    );
+    expect(inv.total, 0, reason: 'الزبون مش بيدفع حاجة في زيارة المكافأة');
+    final part = inv.lines.first.parts.first;
+    expect(part.base, 0, reason: 'مفيش إيراد اتحصل');
+    expect(part.commission, greaterThan(0), reason: 'الحلاق ليه عمولة والصالون بيدفعها');
+    final d = s.daySheet(s.barber('b1'), at);
+    expect(d['revenue'], 0);
+    expect((d['commission'] as double), greaterThan(0));
+    final r = s.monthReport(at);
+    expect((r['commissions'] as double), greaterThan(0));
+  });
+
+  test('سلفة أكبر من المستحق بتفضل بالسالب وتتكمل على الأسبوع الجاي', () async {
+    SharedPreferences.setMockInitialValues({});
+    final s = AppStore();
+    await s.load();
+    s.login('3333'); // مدير
+    final week1 = DateTime(2026, 12, 19, 12); // بداية أسبوع
+    final ws = s.weekStartOf(week1);
+    await s.addAdvance('b1', 500, ws, 'سلفة');
+    final w1 = s.weekSheet(s.barber('b1'), ws);
+    expect((w1['due'] as double), lessThan(0), reason: 'عليه سلفة أكبر من شغله');
+    // أسبوع بعد كده: الرصيد السالب بيتكمل
+    final w2 = s.weekSheet(s.barber('b1'), ws.add(const Duration(days: 7)));
+    expect((w2['carry'] as double), lessThan(0));
+    expect((w2['due'] as double), closeTo((w2['carry'] as double) + (w2['commission'] as double) + (w2['tips'] as int) - (w2['advances'] as int), 0.01));
+  });
 }

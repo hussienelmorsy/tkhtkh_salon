@@ -1212,7 +1212,9 @@ class _DaySheetScreenState extends State<DaySheetScreen> {
             _stat('عمولة', money(w['commission'] as double)),
             _stat('إكرامية', money(w['tips'] as int)),
             _stat('سلف', '- ${money(w['advances'] as int)}'),
-            _stat('المستحق', money(w['due'] as double), gold: true),
+            if (((w['carry'] as double?) ?? 0) != 0)
+              _stat('رصيد سابق', money(w['carry'] as double)),
+            _stat('المستحق', money(w['due'] as double), gold: (w['due'] as double) >= 0),
           ]),
           Padding(padding: const EdgeInsets.only(top: 10), child: Builder(builder: (_) {
             final paid = widget.store.settlementFor(b.id, day);
@@ -1246,7 +1248,7 @@ class _DaySheetScreenState extends State<DaySheetScreen> {
                   foregroundColor: due > 0 ? kBg : kMuted,
                 ),
                 onPressed: due > 0 ? () => _payDialog(b, due.round()) : null,
-                child: Text(due > 0 ? 'سجّل الصرف · ${money(due)}' : 'عليه سلفة أكبر من مستحقه',
+                child: Text(due > 0 ? 'سجّل الصرف · ${money(due)}' : 'عليه ${money(-due)} · الرصيد بيتكمل الأسبوع الجاي',
                     style: const TextStyle(fontSize: 11)),
               )),
             ]);

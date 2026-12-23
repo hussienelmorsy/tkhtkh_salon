@@ -722,9 +722,12 @@ class AppStore extends ChangeNotifier {
         final grossShare = sv.price * share;
         final netShare = grossShare - lineDiscount * share;
         final base = commissionAfterDiscount ? netShare : grossShare;
+        // زيارة مكافأة: الزبون بيدفع صفر، بس الحلاق بياخد عمولته على سعر
+        // الخدمة كامل والصالون هو اللي بيستحملها (بتظهر في عمولات الشهر).
+        final commissionBase = isReward ? grossShare : base;
         parts.add(LinePart(
           barberId: b.id, barberName: b.name, share: share, pct: pct,
-          base: netShare, commission: base * pct / 100,
+          base: netShare, commission: commissionBase * pct / 100,
         ));
       }
       lines.add(Line(serviceName: sv.name, price: sv.price, parts: parts));
@@ -794,11 +797,63 @@ class AppStore extends ChangeNotifier {
       if (inv.tipBarberId == b.id) tips += inv.tip;
     }
     final adv = advancesInWeek(b.id, from, to);
-    final due = commission + tips - adv;
+    // رصيد الأسابيع اللي فاتت بيتكمل زي ما هو، حتى لو بالسالب.
+    final carry = carryFor(b.id, anyDayInWeek);
+    final due = carry + commission + tips - adv;
     return {
       'visits': visits, 'revenue': revenue, 'commission': commission,
-      'tips': tips, 'advances': adv, 'due': due, 'from': from, 'to': to,
+      'tips': tips, 'advances': adv, 'carry': carry, 'due': due,
+      'from': from, 'to': to,
     };
+  }
+
+  /// مستحق الحلاق في أسبوع معيّن قبل أي ترحيل: عمولة + إكرامية − سلف.
+  double weekDue(String barberId, DateTime weekStart) {
+    final to = DateTime(weekStart.year, weekStart.month, weekStart.day + 7);
+    var commission = 0.0, tips = 0;
+    for (final inv in invoicesIn(weekStart, to)) {
+      for (final line in inv.lines) {
+        for (final part in line.parts) {
+          if (part.barberId == barberId) commission += part.commission;
+        }
+      }
+      if (inv.tipBarberId == barberId) tips += inv.tip;
+    }
+    return commission + tips - advancesInWeek(barberId, weekStart, to);
+  }
+
+  /// رصيد الحلاق من كل الأسابيع اللي فاتت: مجموع (المستحق − اللي اتدفع).
+  /// بيطلع بالسالب لما السلف تبقى أكبر من الشغل، وبيتكمل على الأسبوع الجديد
+  /// زي ما هو (مش بيتقصّر على صفر).
+  double carryFor(String barberId, DateTime anyDayInWeek) {
+    final ws = weekStartOf(anyDayInWeek);
+    DateTime? first;
+    void consider(DateTime d) {
+      final w = weekStartOf(d);
+      if (first == null || w.isBefore(first!)) first = w;
+    }
+    for (final inv in invoices) {
+      for (final line in inv.lines) {
+        for (final part in line.parts) {
+          if (part.barberId == barberId) consider(inv.at);
+        }
+      }
+    }
+    for (final a in advances) {
+      if (a.barberId == barberId) consider(a.date);
+    }
+    for (final x in settlements) {
+      if (x.barberId == barberId) consider(x.weekStart);
+    }
+    if (first == null || !first!.isBefore(ws)) return 0;
+    var carry = 0.0;
+    var w = first!;
+    for (var i = 0; i < 520 && w.isBefore(ws); i++) {
+      final paid = settlementFor(barberId, w)?.amount ?? 0;
+      carry += weekDue(barberId, w) - paid;
+      w = DateTime(w.year, w.month, w.day + 7);
+    }
+    return carry;
   }
 
   List<Advance> advancesOfWeek(String barberId, DateTime anyDay) {
