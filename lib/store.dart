@@ -707,7 +707,8 @@ class AppStore extends ChangeNotifier {
   }) async {
     final cust = customerOrNull(customerId);
     final servicesTotal = items.fold<int>(0, (a, it) => a + (it['service'] as Service).price);
-    final disc = clampDiscount(discount, servicesTotal);
+    // زيارة مكافأة: الفاتورة بتطلع بخصم كامل (ببلاش)، مش بس الكارت بيتصفر.
+    final disc = isReward ? servicesTotal : clampDiscount(discount, servicesTotal);
     final lines = <Line>[];
     for (final it in items) {
       final sv = it['service'] as Service;

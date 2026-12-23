@@ -706,7 +706,7 @@ class _CashierScreenState extends State<CashierScreen> {
   @override
   Widget build(BuildContext context) {
     final s = widget.store;
-    final total = servicesTotal - discountAmount + tip;
+    final total = (reward ? 0 : servicesTotal - discountAmount) + tip;
     return Stack(children: [
       ListView(padding: const EdgeInsets.fromLTRB(16, 16, 16, 120), children: [
       ..._incoming(s),
@@ -875,7 +875,7 @@ class _CashierScreenState extends State<CashierScreen> {
             value: reward,
             activeColor: kGold,
             title: const Text('دي زيارة الحلاقة المجانية', style: TextStyle(fontSize: 13)),
-            subtitle: const Text('الكارت بيرجع صفر، والزيارة دي مش بتاخد ختم',
+            subtitle: const Text('الكارت بيرجع صفر، والفاتورة بتبقى ببلاش، ومش بتاخد ختم',
                 style: TextStyle(fontSize: 11, color: kMuted)),
             onChanged: (v) => setState(() => reward = v),
           ),
