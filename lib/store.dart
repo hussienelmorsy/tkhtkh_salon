@@ -60,6 +60,8 @@ class AppStore extends ChangeNotifier {
   bool get canDiscount => role?.canDiscount ?? false;
   bool get canSeeReports => role?.canSeeReports ?? false;
   bool get isOwner => role?.isOwner ?? false;
+  bool get isManager => role?.isManager ?? false;
+  bool get isWorker => role == Role.worker;
   Barber? get me => barberOrNull(barberId);
 
   Future<void> load() async {
@@ -358,6 +360,9 @@ class AppStore extends ChangeNotifier {
   /// أول تشغيل على قاعدة فاضية: بنحط الخدمات والحلاقين الافتراضيين بس،
   /// من غير فواتير ولا زباين وهميين.
   Future<void> _seedCloudIfEmpty() async {
+    // السييد للمالك بس: هو اللي بيعرّف الخدمات والحلاقين، وجهاز موظف على قاعدة
+    // فاضية مش المفروض يكتب حاجة (والقواعد بترفض كتابته أصلاً).
+    if (!isOwner) return;
     if (services.isEmpty) {
       services = [
         Service(id: 's1', name: 'قص شعر', price: 100, minutes: 30),
@@ -417,20 +422,15 @@ class AppStore extends ChangeNotifier {
       final r = (staff['role'] as String?) ?? 'cashier';
       if (r == 'owner') {
         // أول دخول للمالك بيثبت إعدادات الصالون، والقواعد بعدها بتمنع أي مالك تاني.
-        await cloud!.saveShopConfig({
-          'maxDiscountPct': maxDiscountPct,
-          'graceMinutes': graceMinutes,
-          'weekStart': weekStart,
-          'openHour': openHour,
-          'closeHour': closeHour,
-          'slotMinutes': slotMinutes,
-          'loyaltyTarget': loyaltyTarget,
-          'commissionAfterDiscount': commissionAfterDiscount,
-          'birthdayDiscountPct': birthdayDiscountPct,
-          'birthdayValidDays': birthdayValidDays,
-        });
+        await cloud!.saveShopConfig(shopConfigJson());
       }
-      role = r == 'owner' ? Role.owner : (r == 'barber' ? Role.barber : Role.cashier);
+      role = switch (r) {
+        'owner' => Role.owner,
+        'assistant' => Role.assistant,
+        'barber' => Role.barber,
+        'worker' => Role.worker,
+        _ => Role.cashier,
+      };
       barberId = staff['barberId'] as String?;
       await startCloud(cloud!);
       notifyListeners();
@@ -446,6 +446,37 @@ class AppStore extends ChangeNotifier {
     } catch (e) {
       return 'مشكلة في الدخول: $e';
     }
+  }
+
+  /// إعدادات الصالون زي ما بتتخزن في `shop/config`.
+  Map<String, dynamic> shopConfigJson() => {
+        'maxDiscountPct': maxDiscountPct,
+        'graceMinutes': graceMinutes,
+        'weekStart': weekStart,
+        'openHour': openHour,
+        'closeHour': closeHour,
+        'slotMinutes': slotMinutes,
+        'loyaltyTarget': loyaltyTarget,
+        'commissionAfterDiscount': commissionAfterDiscount,
+        'birthdayDiscountPct': birthdayDiscountPct,
+        'birthdayValidDays': birthdayValidDays,
+      };
+
+  /// أول تشغيل على قاعدة فاضية: بنعمل حساب المالك وبنكتب إعداد الصالون
+  /// في نفس الطلب، عشان القواعد تقفل باب "أول مالك" في نفس اللحظة.
+  Future<String?> createFirstOwner({
+    required String email,
+    required String password,
+    required String name,
+  }) async {
+    if (cloud == null) return 'مفيش اتصال بالسحابة';
+    try {
+      await cloud!.createFirstOwner(
+        email: email, password: password, name: name, shopConfig: shopConfigJson());
+    } catch (e) {
+      return 'مش اتعمل: $e';
+    }
+    return loginCloud(email, password);
   }
 
   /// رجوع للوضع المحلي: لو السحابة مش متاحة (Firestore لسه متفعّلش مثلًا)
@@ -573,6 +604,14 @@ class AppStore extends ChangeNotifier {
 
   Future<void> dropTicket(String id) async {
     tickets.removeWhere((t) => t.id == id);
+    await save();
+  }
+
+  /// الحلاق بيلغي تذكرته بعلامة، مش بيمسحها: السجل بيفضل موجود للكاشير والمالك.
+  Future<void> cancelTicket(String id) async {
+    for (final t in tickets) {
+      if (t.id == id) t.status = 'cancelled';
+    }
     await save();
   }
 
@@ -860,14 +899,17 @@ class AppStore extends ChangeNotifier {
     await save();
   }
 
-  List<DateTime> slotsFor(DateTime day) {
+  /// مواعيد الكرسي في اليوم ده. الميعاد اللي فات مش بيتعرض، وميعاد قريب أوي
+  /// (أقل من [leadMinutes]) كمان مش بيتعرض، عشان محدش يحجز في وقت عدّى.
+  List<DateTime> slotsFor(DateTime day, {DateTime? now, int leadMinutes = 10}) {
+    final from = (now ?? DateTime.now()).add(Duration(minutes: leadMinutes));
     final out = <DateTime>[];
     var t = DateTime(day.year, day.month, day.day, openHour);
     final end = closeHour <= openHour
         ? DateTime(day.year, day.month, day.day + 1, closeHour)
         : DateTime(day.year, day.month, day.day, closeHour);
     while (t.isBefore(end)) {
-      out.add(t);
+      if (!t.isBefore(from)) out.add(t);
       t = t.add(Duration(minutes: slotMinutes));
     }
     return out;

@@ -1,18 +1,22 @@
 // في صالون بالحجم ده الكاشير والمشرف نفس الشخص، فالأدوار: زبون، كاشير، مالك.
 // دور الحلاق (شاشته لوحده) لسه مستني قرار صاحب الصالون.
-enum Role { customer, cashier, barber, owner }
+enum Role { customer, cashier, barber, worker, assistant, owner }
 
 extension RoleX on Role {
   String get ar => switch (this) {
         Role.customer => 'زبون',
         Role.cashier => 'كاشير',
         Role.barber => 'حلاق',
-        Role.owner => 'المالك',
+        Role.worker => 'عامل',
+        Role.assistant => 'مساعد مدير',
+        Role.owner => 'مدير',
       };
   String get k => name;
   bool get canDiscount => this != Role.customer;
-  bool get canSeeReports => this == Role.owner;
-  bool get canEditPay => this == Role.owner;
+  /// المدير ومساعد المدير: التقارير والحسابات وشاشات الإدارة.
+  bool get isManager => this == Role.owner || this == Role.assistant;
+  bool get canSeeReports => isManager;
+  bool get canEditPay => isManager;
   bool get isOwner => this == Role.owner;
 }
 

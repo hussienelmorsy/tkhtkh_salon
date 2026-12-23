@@ -1,12 +1,22 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart' show Clipboard, ClipboardData;
 import 'store.dart';
 import 'ui.dart';
 
-/// إدارة حسابات الفريق (مالك بس، وفي وضع السحابة).
-/// كل موظف ليه كود ورقم سري، والدور بيحدده المالك هنا.
+/// إدارة الفريق (مدير ومساعد مدير، وفي وضع السحابة).
+/// المدير بيدعو بالإيميل، والموظف بيعمل حسابه بنفسه بكود الدعوة.
 class TeamScreen extends StatelessWidget {
   final AppStore store;
   const TeamScreen({super.key, required this.store});
+
+  static String roleAr(String r) => switch (r) {
+        'owner' => 'مدير',
+        'assistant' => 'مساعد مدير',
+        'cashier' => 'كاشير',
+        'barber' => 'حلاق',
+        'worker' => 'عامل',
+        _ => r,
+      };
 
   @override
   Widget build(BuildContext context) {
@@ -29,88 +39,144 @@ class TeamScreen extends StatelessWidget {
       ),
       body: SafeArea(child: Center(child: ConstrainedBox(
         constraints: const BoxConstraints(maxWidth: 760),
-        child: StreamBuilder<List<Map<String, dynamic>>>(
-          stream: cloud.watchStaff(),
-          builder: (context, snap) {
-            final staff = snap.data ?? const <Map<String, dynamic>>[];
-            return ListView(padding: const EdgeInsets.all(16), children: [
-              Section(title: 'الحسابات (${staff.length})', child: Card0(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                const Text('كل موظف بيدخل بكوده ورقمه السري على جهازه. الدور هنا هو اللي بيحدد '
-                    'هو بيشوف إيه: المالك كل حاجة، الكاشير الكاشير والمخزن، الحلاق شغله هو بس.',
-                    style: TextStyle(fontSize: 12, color: kMuted, height: 1.6)),
+        child: ListView(padding: const EdgeInsets.all(16), children: [
+          Section(title: 'الحسابات', child: Card0(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            const Text('كل واحد بيدخل بإيميله والباسورد اللي اختاره بنفسه. الدور هنا هو اللي '
+                'بيحدد هو بيشوف إيه: المدير ومساعده كل حاجة، الكاشير الكاشير والمخزن، '
+                'الحلاق شغله هو بس، والعامل المخزن والخدمات.',
+                style: TextStyle(fontSize: 12, color: kMuted, height: 1.6)),
+            const SizedBox(height: 12),
+            StreamBuilder<List<Map<String, dynamic>>>(
+              stream: cloud.watchStaff(),
+              builder: (context, snap) {
+                final staff = snap.data ?? const <Map<String, dynamic>>[];
+                if (staff.isEmpty) {
+                  return const Text('مفيش حسابات لسه.', style: TextStyle(fontSize: 13, color: kMuted));
+                }
+                return Column(children: [for (final m in staff) _memberRow(s, m)]);
+              },
+            ),
+            const SizedBox(height: 12),
+            SizedBox(width: double.infinity, child: FilledButton.icon(
+              style: FilledButton.styleFrom(backgroundColor: kGold, foregroundColor: kBg, padding: const EdgeInsets.symmetric(vertical: 12)),
+              onPressed: () => _invite(context, s),
+              icon: const Icon(Icons.person_add_alt, size: 18),
+              label: const Text('دعوة موظف جديد'),
+            )),
+          ]))),
+          const SizedBox(height: 12),
+          StreamBuilder<List<Map<String, dynamic>>>(
+            stream: cloud.watchInvites(),
+            builder: (context, snap) {
+              final all = snap.data ?? const <Map<String, dynamic>>[];
+              final open = all.where((i) => i['used'] != true).toList();
+              if (open.isEmpty) return const SizedBox.shrink();
+              return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                Section(title: 'دعوات مستنية (${open.length})', child: Card0(child: Column(children: [
+                  for (final i in open) _inviteRow(context, i),
+                ]))),
                 const SizedBox(height: 12),
-                if (staff.isEmpty)
-                  const Text('مفيش حسابات لسه.', style: TextStyle(fontSize: 13, color: kMuted))
-                else
-                  for (final m in staff)
-                    Padding(padding: const EdgeInsets.only(bottom: 8), child: Row(children: [
-                      Container(
-                        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-                        decoration: BoxDecoration(color: kGold.withValues(alpha: 0.14), borderRadius: BorderRadius.circular(999)),
-                        child: Text(_roleAr(m['role'] as String? ?? ''), style: const TextStyle(fontSize: 10, color: kGold)),
-                      ),
-                      const SizedBox(width: 10),
-                      Expanded(child: Text('${m['name'] ?? ''} · ${m['code'] ?? ''}',
-                          style: const TextStyle(fontSize: 13, color: kSilver))),
-                      if (m['barberId'] != null)
-                        Text('كرسي ${_chairOf(m['barberId'] as String)}', style: const TextStyle(fontSize: 11, color: kMuted)),
-                    ])),
-                const SizedBox(height: 12),
-                SizedBox(width: double.infinity, child: FilledButton.icon(
-                  style: FilledButton.styleFrom(backgroundColor: kGold, foregroundColor: kBg, padding: const EdgeInsets.symmetric(vertical: 12)),
-                  onPressed: () => _add(context, s),
-                  icon: const Icon(Icons.person_add_alt, size: 18),
-                  label: const Text('حساب جديد'),
-                )),
-              ]))),
-              const SizedBox(height: 12),
-              const OpenChip('بعد إضافة حساب، البرنامج بيقفل الجلسة عشان الحساب الجديد. ادخل بكودك ورقمك السري تاني.'),
-            ]);
-          },
-        ),
+              ]);
+            },
+          ),
+          const OpenChip('الموظف الجديد بيفتح البرنامج، يدوس «عندي دعوة من المدير»، ويكتب كود الدعوة '
+              'وإيميله هو والباسورد اللي يعجبه. الدعوة مربوطة بالإيميل، فمحدش غير صاحبها يقدر يستخدمها.'),
+        ]),
       ))),
     );
   }
 
-  String _roleAr(String r) => switch (r) {
-        'owner' => 'مالك',
-        'cashier' => 'كاشير',
-        'barber' => 'حلاق',
-        _ => r,
-      };
+  Widget _memberRow(AppStore s, Map<String, dynamic> m) {
+    final role = m['role'] as String? ?? '';
+    final active = m['active'] != false;
+    final sub = [
+      if ((m['email'] as String? ?? '').isNotEmpty) m['email'] as String,
+      if ((m['code'] as String? ?? '').isNotEmpty) m['code'] as String,
+      if (m['barberId'] != null) 'كرسي ${_chairOf(s, m['barberId'] as String)}',
+    ].join(' · ');
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 10),
+      child: Row(children: [
+        Container(
+          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+          decoration: BoxDecoration(
+            color: (active ? kGold : kMuted).withValues(alpha: 0.14),
+            borderRadius: BorderRadius.circular(999)),
+          child: Text(roleAr(role), style: TextStyle(fontSize: 10, color: active ? kGold : kMuted)),
+        ),
+        const SizedBox(width: 10),
+        Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Text(m['name'] as String? ?? '', style: const TextStyle(fontSize: 13, color: kSilver)),
+          if (sub.isNotEmpty)
+            Text(sub, style: const TextStyle(fontSize: 11, color: kMuted)),
+        ])),
+        if (!active) const Text('موقوف', style: TextStyle(fontSize: 11, color: Colors.redAccent)),
+      ]),
+    );
+  }
 
-  String _chairOf(String barberId) {
-    for (final b in store.barbers) {
+  Widget _inviteRow(BuildContext context, Map<String, dynamic> i) {
+    final code = i['id'] as String? ?? '';
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 10),
+      child: Row(children: [
+        Container(
+          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+          decoration: BoxDecoration(color: kGold.withValues(alpha: 0.14), borderRadius: BorderRadius.circular(999)),
+          child: Text(roleAr(i['role'] as String? ?? ''), style: const TextStyle(fontSize: 10, color: kGold)),
+        ),
+        const SizedBox(width: 10),
+        Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Text(i['email'] as String? ?? '', style: const TextStyle(fontSize: 12, color: kSilver)),
+          Text('الكود: $code', style: const TextStyle(fontSize: 11, color: kMuted, letterSpacing: 1)),
+        ])),
+        IconButton(
+          tooltip: 'انسخ الكود',
+          icon: const Icon(Icons.copy, size: 16, color: kMuted),
+          onPressed: () {
+            Clipboard.setData(ClipboardData(text: code));
+            ScaffoldMessenger.of(context).showSnackBar(
+              const SnackBar(content: Text('الكود اتنسخ. ابعته للموظف.')));
+          },
+        ),
+      ]),
+    );
+  }
+
+  String _chairOf(AppStore s, String barberId) {
+    for (final b in s.barbers) {
       if (b.id == barberId) return '${b.chair}';
     }
     return '-';
   }
 
-  Future<void> _add(BuildContext context, AppStore s) async {
+  Future<void> _invite(BuildContext context, AppStore s) async {
     final name = TextEditingController();
-    final code = TextEditingController();
-    final pin = TextEditingController();
+    final email = TextEditingController();
     var role = 'barber';
     String? barberId = s.barbers.isEmpty ? null : s.barbers.first.id;
     var err = '';
     var busy = false;
+    // مساعد المدير بيضيف كاشير/حلاق/عامل. المدير بس هو اللي بيضيف مدير أو مساعد.
+    final roles = <String>[
+      if (s.isOwner) 'owner',
+      if (s.isOwner) 'assistant',
+      'cashier', 'barber', 'worker',
+    ];
 
     await showDialog(context: context, builder: (_) => StatefulBuilder(builder: (context, setS) => AlertDialog(
       backgroundColor: kSurface,
-      title: const Text('حساب جديد'),
+      title: const Text('دعوة موظف جديد'),
       content: SingleChildScrollView(child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
         TextField(controller: name, decoration: const InputDecoration(labelText: 'الاسم')),
         const SizedBox(height: 8),
-        TextField(controller: code, textDirection: TextDirection.ltr,
-          decoration: const InputDecoration(labelText: 'الكود', hintText: 'cashier / b6 ...')),
-        const SizedBox(height: 8),
-        TextField(controller: pin, keyboardType: TextInputType.number, obscureText: true,
-          decoration: const InputDecoration(labelText: 'الرقم السري', helperText: '4 أرقام على الأقل')),
+        TextField(controller: email, textDirection: TextDirection.ltr, keyboardType: TextInputType.emailAddress,
+          decoration: const InputDecoration(labelText: 'إيميله', hintText: 'name@example.com')),
         const SizedBox(height: 10),
-        Wrap(spacing: 8, children: [
-          for (final r in ['owner', 'cashier', 'barber'])
+        Wrap(spacing: 8, runSpacing: 6, children: [
+          for (final r in roles)
             ChoiceChip(
-              label: Text(_roleAr(r), style: const TextStyle(fontSize: 12)),
+              label: Text(roleAr(r), style: const TextStyle(fontSize: 12)),
               selected: role == r,
               selectedColor: kGold.withValues(alpha: 0.25),
               backgroundColor: kBg,
@@ -134,25 +200,60 @@ class TeamScreen extends StatelessWidget {
         FilledButton(
           style: FilledButton.styleFrom(backgroundColor: kGold, foregroundColor: kBg),
           onPressed: busy ? null : () async {
-            final c = code.text.trim().toLowerCase();
+            final mail = email.text.trim().toLowerCase();
             if (name.text.trim().isEmpty) { setS(() => err = 'اكتب الاسم'); return; }
-            if (!RegExp(r'^[a-z0-9]{2,20}$').hasMatch(c)) { setS(() => err = 'الكود حروف إنجليزي أو أرقام، من غير مسافات'); return; }
-            if (pin.text.trim().length < 4) { setS(() => err = 'الرقم السري 4 أرقام على الأقل'); return; }
+            if (!RegExp(r'^[^@\s]+@[^@\s]+\.[^@\s]+$').hasMatch(mail)) {
+              setS(() => err = 'اكتب إيميل صحيح'); return;
+            }
+            if (role == 'barber' && barberId == null) { setS(() => err = 'اختار الحلاق'); return; }
             setS(() { busy = true; err = ''; });
             try {
-              await s.cloud!.createStaffAccount(
-                code: c, pin: pin.text.trim(), name: name.text.trim(),
-                role: role, barberId: role == 'barber' ? barberId : null,
+              final code = await s.cloud!.createInvite(
+                email: mail, name: name.text.trim(), role: role,
+                barberId: role == 'barber' ? barberId : null,
               );
-              if (context.mounted) Navigator.pop(context);
-              s.logout();
+              if (!context.mounted) return;
+              Navigator.pop(context);
+              await _showCode(context, mail, role, code);
             } catch (e) {
-              setS(() { busy = false; err = 'مش اتعمل: $e'; });
+              setS(() { busy = false; err = 'مش اتعملت: $e'; });
             }
           },
-          child: const Text('أنشئ'),
+          child: const Text('اعمل الدعوة'),
         ),
       ],
     )));
+  }
+
+  Future<void> _showCode(BuildContext context, String email, String role, String code) {
+    return showDialog(context: context, builder: (ctx) => AlertDialog(
+      backgroundColor: kSurface,
+      title: const Text('الدعوة جاهزة'),
+      content: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Text('${roleAr(role)} · $email', style: const TextStyle(fontSize: 12, color: kMuted)),
+        const SizedBox(height: 12),
+        Container(
+          width: double.infinity,
+          padding: const EdgeInsets.symmetric(vertical: 14),
+          decoration: BoxDecoration(color: kBg, borderRadius: BorderRadius.circular(12)),
+          child: Center(child: Text(code,
+              style: const TextStyle(fontSize: 26, fontWeight: FontWeight.w800, letterSpacing: 6, color: kGold))),
+        ),
+        const SizedBox(height: 12),
+        const Text('ابعت الكود ده للموظف. هو بيفتح البرنامج، يدوس «عندي دعوة من المدير»، '
+            'ويكتب الكود ده وإيميله بالظبط والباسورد اللي يعجبه.',
+            style: TextStyle(fontSize: 12, color: kSilver, height: 1.6)),
+      ]),
+      actions: [
+        TextButton(
+          onPressed: () {
+            Clipboard.setData(ClipboardData(text: code));
+            Navigator.pop(ctx);
+          },
+          child: const Text('انسخ الكود', style: TextStyle(color: kGold)),
+        ),
+        TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('تمام')),
+      ],
+    ));
   }
 }

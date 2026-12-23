@@ -75,6 +75,83 @@ class Section extends StatelessWidget {
       ]);
 }
 
+/// اختيار من قائمة في شيت من تحت. أسهل من قائمة منسدلة واسعة على الموبايل
+/// وبتخلي اللي مكتوب واضح مش مقصوص.
+Future<T?> pickFrom<T>(
+  BuildContext context, {
+  required String title,
+  required List<T> items,
+  required String Function(T) label,
+  T? selected,
+}) {
+  return showModalBottomSheet<T>(
+    context: context,
+    backgroundColor: kSurface,
+    shape: const RoundedRectangleBorder(
+      borderRadius: BorderRadius.vertical(top: Radius.circular(20))),
+    builder: (ctx) => SafeArea(
+      child: Column(mainAxisSize: MainAxisSize.min, children: [
+        Padding(
+          padding: const EdgeInsetsDirectional.fromSTEB(16, 14, 8, 4),
+          child: Row(children: [
+            Text(title, style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w700)),
+            const Spacer(),
+            IconButton(
+              onPressed: () => Navigator.pop(ctx),
+              icon: const Icon(Icons.close, size: 18, color: kMuted)),
+          ]),
+        ),
+        if (items.isEmpty)
+          const Padding(padding: EdgeInsets.all(20), child: Text('مفيش حاجة تختارها', style: TextStyle(color: kMuted)))
+        else
+          ConstrainedBox(
+            constraints: const BoxConstraints(maxHeight: 420),
+            child: ListView(shrinkWrap: true, children: [
+              for (final it in items)
+                ListTile(
+                  title: Text(label(it), style: const TextStyle(fontSize: 14)),
+                  trailing: it == selected ? const Icon(Icons.check, size: 18, color: kGold) : null,
+                  onTap: () => Navigator.pop(ctx, it),
+                ),
+            ]),
+          ),
+      ]),
+    ),
+  );
+}
+
+/// خانة بتفتح [pickFrom] بدل القائمة المنسدلة.
+class FieldButton extends StatelessWidget {
+  final String label;
+  final String? value;
+  final String hint;
+  final VoidCallback? onTap;
+  const FieldButton({super.key, required this.label, required this.value, required this.hint, this.onTap});
+  @override
+  Widget build(BuildContext context) => InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(10),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(vertical: 12, horizontal: 4),
+          child: Row(children: [
+            Text('$label: ', style: const TextStyle(fontSize: 12, color: kMuted)),
+            Expanded(
+              child: Text(
+                value ?? hint,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  fontSize: 13,
+                  color: value == null ? kMuted : kSilver,
+                  fontWeight: value == null ? FontWeight.w400 : FontWeight.w600),
+              ),
+            ),
+            const Icon(Icons.expand_more, size: 18, color: kMuted),
+          ]),
+        ),
+      );
+}
+
 class BarberPole extends StatelessWidget {
   const BarberPole({super.key});
   @override
@@ -191,18 +268,20 @@ class CloudLoginScreen extends StatefulWidget {
 }
 
 class _CloudLoginScreenState extends State<CloudLoginScreen> {
-  final code = TextEditingController();
-  final pin = TextEditingController();
+  final id = TextEditingController();      // إيميل أو كود
+  final pin = TextEditingController();     // باسورد أو رقم سري
   final name = TextEditingController();
+  final email = TextEditingController();
+  final pass = TextEditingController();
   String? err;
   bool busy = false;
-  bool? firstRun; // مفيش حسابات خالص: بنعمل حساب المالك
+  bool? firstRun; // مفيش إعداد صالون لسه: بنعمل حساب المدير
 
   @override
   void initState() {
     super.initState();
-    widget.store.cloud?.staffCount().then((n) {
-      if (mounted) setState(() => firstRun = n == 0);
+    widget.store.cloud?.shopExists().then((open) {
+      if (mounted) setState(() => firstRun = !open);
     }).catchError((_) {
       if (mounted) setState(() => firstRun = false);
     });
@@ -210,24 +289,83 @@ class _CloudLoginScreenState extends State<CloudLoginScreen> {
 
   Future<void> _bootstrap() async {
     setState(() { busy = true; err = null; });
-    try {
-      final c = code.text.trim().toLowerCase().isEmpty ? 'owner' : code.text.trim().toLowerCase();
-      await widget.store.cloud!.createStaffAccount(
-        code: c, pin: pin.text.trim(), name: name.text.trim(), role: 'owner');
-      final e = await widget.store.loginCloud(c, pin.text.trim());
-      if (!mounted) return;
-      setState(() { busy = false; err = e; });
-    } catch (e) {
-      if (!mounted) return;
-      setState(() { busy = false; err = 'مش اتعمل: $e'; });
+    final mail = email.text.trim().toLowerCase();
+    final pwd = pass.text;
+    if (name.text.trim().isEmpty || !mail.contains('@') || pwd.length < 6) {
+      setState(() { busy = false; err = 'اكتب الاسم وإيميل صحيح وباسورد 6 حروف على الأقل'; });
+      return;
     }
+    final e = await widget.store.createFirstOwner(
+      email: mail, password: pwd, name: name.text.trim());
+    if (!mounted) return;
+    setState(() { busy = false; err = e; });
   }
 
   Future<void> _go() async {
     setState(() { busy = true; err = null; });
-    final e = await widget.store.loginCloud(code.text, pin.text.trim());
+    final e = await widget.store.loginCloud(id.text, pin.text);
     if (!mounted) return;
     setState(() { busy = false; err = e; pin.text = ''; });
+  }
+
+  Future<void> _acceptInvite() async {
+    final code = TextEditingController();
+    final mail = TextEditingController();
+    final p1 = TextEditingController();
+    var err2 = '';
+    var busy2 = false;
+    await showDialog(context: context, builder: (_) => StatefulBuilder(builder: (context, setS) => AlertDialog(
+      backgroundColor: kSurface,
+      title: const Text('عندي دعوة من المدير'),
+      content: SingleChildScrollView(child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+        const Text('اكتب كود الدعوة اللي المدير بعتهولك، وإيميلك بالظبط، والباسورد اللي تحبه.',
+            style: TextStyle(fontSize: 12, color: kMuted, height: 1.6)),
+        const SizedBox(height: 10),
+        TextField(controller: code, textDirection: TextDirection.ltr,
+          decoration: const InputDecoration(labelText: 'كود الدعوة', hintText: 'abc234')),
+        const SizedBox(height: 8),
+        TextField(controller: mail, textDirection: TextDirection.ltr, keyboardType: TextInputType.emailAddress,
+          decoration: const InputDecoration(labelText: 'إيميلك')),
+        const SizedBox(height: 8),
+        TextField(controller: p1, obscureText: true,
+          decoration: const InputDecoration(labelText: 'الباسورد اللي تختاره', helperText: '6 حروف أو أرقام على الأقل')),
+        if (err2.isNotEmpty) Padding(padding: const EdgeInsets.only(top: 8),
+          child: Text(err2, style: const TextStyle(fontSize: 12, color: Colors.redAccent))),
+      ])),
+      actions: [
+        TextButton(onPressed: () => Navigator.pop(context), child: const Text('إلغاء')),
+        FilledButton(
+          style: FilledButton.styleFrom(backgroundColor: kGold, foregroundColor: kBg),
+          onPressed: busy2 ? null : () async {
+            if (code.text.trim().isEmpty || !mail.text.contains('@') || p1.text.length < 6) {
+              setS(() => err2 = 'كمّل الكود والإيميل وباسورد 6 حروف على الأقل'); return;
+            }
+            setS(() { busy2 = true; err2 = ''; });
+            try {
+              await widget.store.cloud!.acceptInvite(
+                code: code.text, email: mail.text, password: p1.text);
+              final e = await widget.store.loginCloud(mail.text, p1.text);
+              if (!context.mounted) return;
+              Navigator.pop(context);
+              if (e != null) setState(() => err = e);
+            } catch (e) {
+              final msg = '$e';
+              setS(() {
+                busy2 = false;
+                err2 = msg.contains('email-already-in-use')
+                    ? 'الإيميل ده عليه حساب بالفعل. ادخل بيه من الشاشة الأولى.'
+                    : (msg.contains('weak-password')
+                        ? 'الباسورد ضعيف، خليه 6 حروف على الأقل.'
+                        : (msg.contains('permission-denied')
+                            ? 'مقدرناش نقرا الدعوة. اتأكد إن الإيميل هو نفسه اللي المدير كتبه.'
+                            : 'مش اتعمل: $e'));
+              });
+            }
+          },
+          child: const Text('افتح حسابي'),
+        ),
+      ],
+    )));
   }
 
   @override
@@ -245,29 +383,34 @@ class _CloudLoginScreenState extends State<CloudLoginScreen> {
             ),
             const SizedBox(height: 10),
             const Text('تخ تخ', style: TextStyle(fontSize: 26, fontWeight: FontWeight.w800, letterSpacing: 2)),
-            Text(firstRun == true ? 'أول تشغيل: حساب المالك' : 'دخول متصل',
+            Text(firstRun == true ? 'أول تشغيل: حساب المدير' : 'دخول متصل',
                 style: const TextStyle(color: kMuted, fontSize: 13)),
             const SizedBox(height: 20),
             const BarberPole(),
             const SizedBox(height: 20),
             Card0(child: Column(children: [
               if (firstRun == true) ...[
-                TextField(controller: name, decoration: const InputDecoration(labelText: 'اسم المالك')),
+                TextField(controller: name, decoration: const InputDecoration(labelText: 'اسم المدير')),
                 const SizedBox(height: 10),
+                TextField(controller: email, textDirection: TextDirection.ltr, keyboardType: TextInputType.emailAddress,
+                  decoration: const InputDecoration(labelText: 'الإيميل', hintText: 'name@example.com')),
+                const SizedBox(height: 10),
+                TextField(controller: pass, obscureText: true,
+                  decoration: const InputDecoration(labelText: 'الباسورد', helperText: '6 حروف أو أرقام على الأقل')),
+              ] else ...[
+                TextField(
+                  controller: id,
+                  textDirection: TextDirection.ltr,
+                  decoration: const InputDecoration(labelText: 'الإيميل', hintText: 'name@example.com'),
+                ),
+                const SizedBox(height: 10),
+                TextField(
+                  controller: pin,
+                  obscureText: true,
+                  onSubmitted: (_) => _go(),
+                  decoration: const InputDecoration(labelText: 'الباسورد'),
+                ),
               ],
-              TextField(
-                controller: code,
-                textDirection: TextDirection.ltr,
-                decoration: const InputDecoration(labelText: 'الكود', hintText: 'owner / cashier / b1'),
-              ),
-              const SizedBox(height: 10),
-              TextField(
-                controller: pin,
-                obscureText: true,
-                keyboardType: TextInputType.number,
-                onSubmitted: (_) => _go(),
-                decoration: const InputDecoration(labelText: 'الرقم السري'),
-              ),
               if (err != null) Padding(
                 padding: const EdgeInsets.only(top: 10),
                 child: Text(err!, style: const TextStyle(color: Colors.redAccent, fontSize: 12)),
@@ -280,15 +423,20 @@ class _CloudLoginScreenState extends State<CloudLoginScreen> {
                 onPressed: busy ? null : (firstRun == true ? _bootstrap : _go),
                 child: busy
                     ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2, color: kBg))
-                    : Text(firstRun == true ? 'أنشئ الحساب وادخل' : 'دخول'),
+                    : Text(firstRun == true ? 'أنشئ حساب المدير وادخل' : 'دخول'),
               )),
             ])),
             const SizedBox(height: 12),
             if (firstRun != true)
               TextButton(
+                onPressed: _acceptInvite,
+                child: const Text('عندي دعوة من المدير', style: TextStyle(fontSize: 12, color: kGold)),
+              ),
+            if (firstRun != true)
+              TextButton(
                 onPressed: () => setState(() { firstRun = true; err = null; }),
-                child: const Text('أول تشغيل على القاعدة دي؟ إنشاء حساب المالك',
-                    style: TextStyle(fontSize: 11, color: kGold)),
+                child: const Text('أول تشغيل على القاعدة دي؟ إنشاء حساب المدير',
+                    style: TextStyle(fontSize: 11, color: kMuted)),
               ),
             TextButton.icon(
               onPressed: () => widget.store.useLocalMode(),
@@ -298,8 +446,8 @@ class _CloudLoginScreenState extends State<CloudLoginScreen> {
             ),
             const SizedBox(height: 6),
             Text(firstRun == true
-                    ? 'دي أول مرة على القاعدة دي. الحساب ده بيبقى المالك، وبعده بيعمل حسابات الفريق من شاشة الإعدادات.'
-                    : 'كل موظف ليه كود ورقم سري بيحددهم المالك، والبيانات بتتزامن بين الأجهزة.',
+                    ? 'دي أول مرة على القاعدة دي. الحساب ده بيبقى حساب المدير، وبعده بيدعو الفريق من شاشة الفريق.'
+                    : 'كل واحد بيدخل بإيميله والباسورد اللي اختاره. الحسابات القديمة بالكود والرقم السري لسه شغالة.',
                 textAlign: TextAlign.center,
                 style: TextStyle(fontSize: 11, color: kMuted, height: 1.6)),
           ]),
@@ -399,33 +547,39 @@ class AppShell extends StatefulWidget {
 
 class _AppShellState extends State<AppShell> {
   late int i = widget.initialTab;
+  String? startCustomer;
+  bool startReward = false;
+  int startToken = 0;
 
   @override
   Widget build(BuildContext context) {
     final s = widget.store;
     if (s.locked) return s.isCloud ? CloudLoginScreen(store: s) : LockScreen(store: s);
     if (s.role == Role.barber) return BarberHomeScreen(store: s);
+    if (s.role == Role.worker) return WorkerHomeScreen(store: s);
 
     // الكاشير بيشوف الكاشير والمواعيد والمخزن والعميل بس.
     // كشف اليوم والتسوية والحسابات والنسب شاشات مالك، ومقفولة على الكاشير.
     final pages = <Widget>[
-      CashierScreen(store: s),
+      CashierScreen(store: s, startCustomerId: startCustomer, startReward: startReward, startToken: startToken),
       if (s.canSeeReports) DaySheetScreen(store: s),
       BookingsScreen(store: s),
-      if (s.isOwner) AccountsScreen(store: s),
-      if (s.isOwner) BarbersScreen(store: s),
-      if (s.isOwner) ServicesScreen(store: s),
-      if (!s.isOwner) CashierStockScreen(store: s),
-      CustomerScreen(store: s),
+      if (s.isManager) AccountsScreen(store: s),
+      if (s.isManager) BarbersScreen(store: s),
+      if (s.isManager) ServicesScreen(store: s),
+      if (!s.isManager) CashierStockScreen(store: s),
+      CustomerScreen(store: s, onStartReward: (cid) => setState(() {
+        startCustomer = cid; startReward = true; startToken++; i = 0;
+      })),
     ];
     final dests = <NavigationDestination>[
       const NavigationDestination(icon: Icon(Icons.point_of_sale_outlined), label: 'الكاشير'),
       if (s.canSeeReports) const NavigationDestination(icon: Icon(Icons.receipt_long_outlined), label: 'اليوم'),
       const NavigationDestination(icon: Icon(Icons.event_note_outlined), label: 'المواعيد'),
-      if (s.isOwner) const NavigationDestination(icon: Icon(Icons.payments_outlined), label: 'الحسابات'),
-      if (s.isOwner) const NavigationDestination(icon: Icon(Icons.content_cut), label: 'الحلاقين'),
-      if (s.isOwner) const NavigationDestination(icon: Icon(Icons.price_change_outlined), label: 'الخدمات'),
-      if (!s.isOwner) const NavigationDestination(icon: Icon(Icons.inventory_2_outlined), label: 'المخزن'),
+      if (s.isManager) const NavigationDestination(icon: Icon(Icons.payments_outlined), label: 'الحسابات'),
+      if (s.isManager) const NavigationDestination(icon: Icon(Icons.content_cut), label: 'الحلاقين'),
+      if (s.isManager) const NavigationDestination(icon: Icon(Icons.price_change_outlined), label: 'الخدمات'),
+      if (!s.isManager) const NavigationDestination(icon: Icon(Icons.inventory_2_outlined), label: 'المخزن'),
       const NavigationDestination(icon: Icon(Icons.person_outline), label: 'العميل'),
     ];
     if (i >= pages.length) i = pages.length - 1;
@@ -456,6 +610,12 @@ class _AppShellState extends State<AppShell> {
               tooltip: 'رسائل',
               onPressed: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => MessagesScreen(store: s))),
               icon: const Icon(Icons.chat_bubble_outline, size: 18, color: kMuted),
+            ),
+          if (s.isManager)
+            IconButton(
+              tooltip: 'الفريق',
+              onPressed: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => TeamScreen(store: s))),
+              icon: const Icon(Icons.group_outlined, size: 18, color: kMuted),
             ),
           if (s.isOwner)
             TextButton.icon(
@@ -492,7 +652,16 @@ class _AppShellState extends State<AppShell> {
 
 class CashierScreen extends StatefulWidget {
   final AppStore store;
-  const CashierScreen({super.key, required this.store});
+  final String? startCustomerId;
+  final bool startReward;
+  final int startToken;
+  const CashierScreen({
+    super.key,
+    required this.store,
+    this.startCustomerId,
+    this.startReward = false,
+    this.startToken = 0,
+  });
   @override
   State<CashierScreen> createState() => _CashierScreenState();
 }
@@ -514,6 +683,18 @@ class _CashierScreenState extends State<CashierScreen> {
 
   int get servicesTotal => items.fold<int>(0, (a, e) => a + (e['service'] as Service).price);
 
+  @override
+  void didUpdateWidget(covariant CashierScreen old) {
+    super.didUpdateWidget(old);
+    // جاي من زرار «الحلاقة المجانية» في شاشة العميل: نفس الزبون والمكافأة متحددة.
+    if (widget.startToken != old.startToken && widget.startCustomerId != null) {
+      setState(() {
+        customerId = widget.startCustomerId;
+        reward = widget.startReward;
+      });
+    }
+  }
+
   int get discountAmount {
     if (discountValue <= 0) return 0;
     final raw = discountKind == 'percent'
@@ -526,7 +707,8 @@ class _CashierScreenState extends State<CashierScreen> {
   Widget build(BuildContext context) {
     final s = widget.store;
     final total = servicesTotal - discountAmount + tip;
-    return ListView(padding: const EdgeInsets.all(16), children: [
+    return Stack(children: [
+      ListView(padding: const EdgeInsets.fromLTRB(16, 16, 16, 120), children: [
       ..._incoming(s),
       Section(title: 'الزبون', child: Card0(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
         CustomerSearch(
@@ -538,27 +720,43 @@ class _CashierScreenState extends State<CashierScreen> {
       ]))),
       const SizedBox(height: 16),
       Section(title: 'الخدمة والحلاق', child: Card0(child: Column(children: [
-        DropdownButtonHideUnderline(child: DropdownButton<Service>(
-          value: service, isExpanded: true, dropdownColor: kSurface,
-          hint: const Text('اختار خدمة'),
-          items: s.services.map((x) => DropdownMenuItem(value: x, child: Text('${x.name} · ${money(x.price)}'))).toList(),
-          onChanged: (v) => setState(() => service = v),
-        )),
-        const SizedBox(height: 8),
-        DropdownButtonHideUnderline(child: DropdownButton<String>(
-          value: barberId, isExpanded: true, dropdownColor: kSurface,
-          hint: const Text('اختار الحلاق'),
-          items: s.barbers.map((b) => DropdownMenuItem(value: b.id, child: Text('${b.name} · كرسي ${b.chair} · ${b.pctOn(DateTime.now()).toStringAsFixed(0)}%'))).toList(),
-          onChanged: (v) => setState(() => barberId = v),
-        )),
-        const SizedBox(height: 8),
-        DropdownButtonHideUnderline(child: DropdownButton<String>(
-          value: barber2Id, isExpanded: true, dropdownColor: kSurface,
-          hint: const Text('حلاق تاني (اختياري)'),
-          items: s.barbers.where((b) => b.id != barberId)
-              .map((b) => DropdownMenuItem(value: b.id, child: Text('${b.name} · كرسي ${b.chair}'))).toList(),
-          onChanged: (v) => setState(() => barber2Id = v),
-        )),
+        FieldButton(
+          label: 'الخدمة',
+          value: service == null ? null : '${service!.name} · ${money(service!.price)}',
+          hint: 'اختار خدمة',
+          onTap: () async {
+            final v = await pickFrom<Service>(context, title: 'اختار خدمة',
+              items: s.services, selected: service,
+              label: (x) => '${x.name} · ${money(x.price)}');
+            if (v != null && mounted) setState(() => service = v);
+          }),
+        const Divider(color: Color(0xFF26262A), height: 1),
+        FieldButton(
+          label: 'الحلاق',
+          value: barberId == null ? null : '${s.barber(barberId!).name} · كرسي ${s.barber(barberId!).chair} · ${s.barber(barberId!).pctOn(DateTime.now()).toStringAsFixed(0)}%',
+          hint: 'اختار الحلاق',
+          onTap: () async {
+            final v = await pickFrom<String>(context, title: 'اختار الحلاق',
+              items: s.barbers.map((b) => b.id).toList(), selected: barberId,
+              label: (id) {
+                final b = s.barber(id);
+                return '${b.name} · كرسي ${b.chair} · ${b.pctOn(DateTime.now()).toStringAsFixed(0)}%';
+              });
+            if (v != null && mounted) setState(() { barberId = v; if (barber2Id == v) barber2Id = null; });
+          }),
+        const Divider(color: Color(0xFF26262A), height: 1),
+        FieldButton(
+          label: 'حلاق تاني',
+          value: barber2Id == null ? null : '${s.barber(barber2Id!).name} · كرسي ${s.barber(barber2Id!).chair}',
+          hint: 'اختياري',
+          onTap: () async {
+            final v = await pickFrom<String>(context, title: 'حلاق تاني (اختياري)',
+              items: s.barbers.where((b) => b.id != barberId).map((b) => b.id).toList(),
+              selected: barber2Id,
+              label: (id) => '${s.barber(id).name} · كرسي ${s.barber(id).chair}');
+            if (!mounted) return;
+            setState(() => barber2Id = v);
+          }),
         if (barber2Id != null) Row(children: [
           Text('${(share * 100).round()}% / ${((1 - share) * 100).round()}%',
               style: const TextStyle(color: kGold, fontSize: 12)),
@@ -610,12 +808,17 @@ class _CashierScreenState extends State<CashierScreen> {
             label: money(tip), onChanged: (v) => setState(() => tip = v.round()))),
           Text(money(tip)),
         ]),
-        if (tip > 0) DropdownButtonHideUnderline(child: DropdownButton<String>(
-          value: tipBarberId, isExpanded: true, dropdownColor: kSurface,
-          hint: const Text('الإكرامية لمين؟'),
-          items: s.barbers.map((b) => DropdownMenuItem(value: b.id, child: Text(b.name))).toList(),
-          onChanged: (v) => setState(() => tipBarberId = v),
-        )),
+        if (tip > 0)
+          FieldButton(
+            label: 'الإكرامية',
+            value: tipBarberId == null ? null : s.barber(tipBarberId!).name,
+            hint: 'الإكرامية لمين؟',
+            onTap: () async {
+              final v = await pickFrom<String>(context, title: 'الإكرامية لمين؟',
+                items: s.barbers.map((b) => b.id).toList(), selected: tipBarberId,
+                label: (id) => s.barber(id).name);
+              if (v != null && mounted) setState(() => tipBarberId = v);
+            }),
         const Padding(padding: EdgeInsets.only(top: 6), child: Text(
           'الإكرامية للحلاق صاحبها، ومش داخلة في أساس العمولة.',
           style: TextStyle(fontSize: 11, color: kMuted))),
@@ -626,7 +829,10 @@ class _CashierScreenState extends State<CashierScreen> {
           Expanded(child: Text(
             s.canDiscount
                 ? (discountAmount > 0
-                    ? '${discountKind == 'percent' ? '${discountValue.round()}%' : money(discountValue)} · ${money(discountAmount)} (${s.role?.ar ?? ''})'
+                    ? (discountKind == 'percent'
+                        ? 'خصم ${discountValue.round()}% = ${money(discountAmount)}'
+                            '${discountValue > s.maxDiscountPct ? ' (السقف ${s.maxDiscountPct}%)' : ''}'
+                        : 'خصم ${money(discountAmount)}')
                     : 'مفيش خصم · أقصى ${s.maxDiscountPct}%')
                 : 'الخصم متاح للكاشير والمالك في حدود سقف المالك',
             style: TextStyle(fontSize: 12, color: s.canDiscount ? kSilver : kMuted),
@@ -673,14 +879,37 @@ class _CashierScreenState extends State<CashierScreen> {
                 style: TextStyle(fontSize: 11, color: kMuted)),
             onChanged: (v) => setState(() => reward = v),
           ),
-        const SizedBox(height: 12),
-        SizedBox(width: double.infinity, child: FilledButton(
-          style: FilledButton.styleFrom(backgroundColor: kGold, foregroundColor: kBg, padding: const EdgeInsets.symmetric(vertical: 14)),
-          onPressed: (items.isEmpty || customerId == null) ? null : _save,
-          child: const Text('احفظ واطبع الفاتورة'),
-        )),
       ]))),
+      ]),
+      Positioned(left: 0, right: 0, bottom: 0, child: _saveBar(total)),
     ]);
+  }
+
+  /// شريط الحفظ ثابت تحت الشاشة، فمش محتاج تنزل لآخر الصفحة عشان تلاقيه.
+  Widget _saveBar(int total) {
+    final ready = items.isNotEmpty && customerId != null;
+    return Container(
+      padding: const EdgeInsets.fromLTRB(16, 10, 16, 10),
+      decoration: const BoxDecoration(
+        color: kSurface,
+        border: Border(top: BorderSide(color: Color(0xFF26262A))),
+      ),
+      child: SafeArea(top: false, child: Row(children: [
+        Column(mainAxisAlignment: MainAxisAlignment.center, crossAxisAlignment: CrossAxisAlignment.start, children: [
+          const Text('الإجمالي', style: TextStyle(fontSize: 11, color: kMuted)),
+          Text(money(total), style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w800, color: kGold)),
+        ]),
+        const SizedBox(width: 14),
+        Expanded(child: FilledButton(
+          style: FilledButton.styleFrom(
+            backgroundColor: kGold, foregroundColor: kBg,
+            padding: const EdgeInsets.symmetric(vertical: 14)),
+          onPressed: ready ? _save : null,
+          child: Text(ready ? 'احفظ الفاتورة' : 'اختار زبون وخدمة الأول',
+              style: const TextStyle(fontSize: 13)),
+        )),
+      ])),
+    );
   }
 
   /// التذاكر اللي الحلاقين سجلوها ولسه محتاجة تحصيل.
@@ -857,11 +1086,17 @@ class _CashierScreenState extends State<CashierScreen> {
       ]),
       actions: [
         TextButton(
-          onPressed: () {
+          onPressed: () async {
             Navigator.pop(context);
-            printInvoice(widget.store, inv);
+            final how = await printInvoice(widget.store, inv);
+            if (!mounted) return;
+            ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+              content: Text(how == 'download'
+                  ? 'الفاتورة نزلت PDF على الجهاز. افتحها من التنزيلات واطبع منها.'
+                  : 'شاشة الطباعة اتفتحت.'),
+            ));
           },
-          child: const Text('طباعة', style: TextStyle(color: kGold)),
+          child: const Text('اطبع الفاتورة', style: TextStyle(color: kGold)),
         ),
         TextButton(onPressed: () => Navigator.pop(context), child: const Text('تمام')),
       ],
@@ -1265,7 +1500,10 @@ class BarbersScreen extends StatelessWidget {
 
 class CustomerScreen extends StatefulWidget {
   final AppStore store;
-  const CustomerScreen({super.key, required this.store});
+  /// بيتبعت لما الكاشير يدوس «الحلاقة المجانية»: الشل بيفتح شاشة الكاشير
+  /// بنفس الزبون والمكافأة متحددة، عشان الزيارة تتحسب فاتورة مش تتصفر لوحدها.
+  final void Function(String customerId)? onStartReward;
+  const CustomerScreen({super.key, required this.store, this.onStartReward});
   @override
   State<CustomerScreen> createState() => _CustomerScreenState();
 }
@@ -1309,7 +1547,25 @@ class _CustomerScreenState extends State<CustomerScreen> {
           if (c.stamps >= s.loyaltyTarget)
             Padding(padding: const EdgeInsets.only(top: 10), child: FilledButton(
               style: FilledButton.styleFrom(backgroundColor: kGold, foregroundColor: kBg),
-              onPressed: () => s.redeemReward(c.id),
+              onPressed: () async {
+                final ok = await showDialog<bool>(context: context, builder: (_) => AlertDialog(
+                  backgroundColor: kSurface,
+                  title: const Text('الحلاقة المجانية'),
+                  content: const Text(
+                      'هتفتح فاتورة للزبون بزيارة مكافأة. الكارت يرجع صفر بعد ما تحفظ الفاتورة، '
+                      'والزيارة دي مش بتاخد ختم جديد.',
+                      style: TextStyle(fontSize: 13, height: 1.6)),
+                  actions: [
+                    TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('إلغاء')),
+                    FilledButton(
+                      style: FilledButton.styleFrom(backgroundColor: kGold, foregroundColor: kBg),
+                      onPressed: () => Navigator.pop(context, true),
+                      child: const Text('افتح الفاتورة'),
+                    ),
+                  ],
+                ));
+                if (ok == true) widget.onStartReward?.call(c.id);
+              },
               child: const Text('استخدم الحلاقة المجانية'),
             )),
           const Padding(padding: EdgeInsets.only(top: 6), child: Text(
@@ -1579,6 +1835,67 @@ class SettingsScreen extends StatelessWidget {
       );
 }
 
+/// شاشة العامل: بيشوف الخدمات والمخزن بس. مفيش فواتير ولا حسابات ولا زباين.
+class WorkerHomeScreen extends StatelessWidget {
+  final AppStore store;
+  const WorkerHomeScreen({super.key, required this.store});
+  @override
+  Widget build(BuildContext context) {
+    final s = store;
+    final name = s.meStaff?['name'] as String? ?? '';
+    return Scaffold(
+      backgroundColor: kBg,
+      appBar: AppBar(
+        backgroundColor: kBg,
+        bottom: const PreferredSize(preferredSize: Size.fromHeight(6), child: BarberPole()),
+        title: Row(children: [
+          const Text('تخ تخ', style: TextStyle(fontWeight: FontWeight.w800, letterSpacing: 1)),
+          const SizedBox(width: 8),
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+            decoration: BoxDecoration(color: kGold.withValues(alpha: 0.14), borderRadius: BorderRadius.circular(999)),
+            child: Text(s.role?.ar ?? '', style: const TextStyle(fontSize: 10, color: kGold)),
+          ),
+        ]),
+        actions: [
+          IconButton(tooltip: 'خروج', onPressed: s.logout,
+              icon: const Icon(Icons.lock_outline, size: 18, color: kMuted)),
+        ],
+      ),
+      body: SafeArea(child: Center(child: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 760),
+        child: ListView(padding: const EdgeInsets.all(16), children: [
+          Section(title: name.isEmpty ? 'أهلاً' : 'أهلاً $name', child: const Card0(child: Text(
+              'شغلك هنا المخزن والخدمات. الفواتير والحسابات والزباين مع المدير والكاشير.',
+              style: TextStyle(fontSize: 12, color: kMuted, height: 1.6)))),
+          const SizedBox(height: 16),
+          Section(title: 'المخزن', child: Card0(child: Column(children: [
+            if (s.stock.isEmpty)
+              const Text('المخزن فاضي', style: TextStyle(fontSize: 12, color: kMuted))
+            else
+              for (final x in s.stock)
+                Padding(padding: const EdgeInsets.symmetric(vertical: 4), child: Row(children: [
+                  Expanded(child: Text(x.name, style: const TextStyle(fontSize: 13, color: kSilver))),
+                  Text('${x.qty} ${x.unit}',
+                      style: TextStyle(fontSize: 13,
+                          color: x.qty <= x.minQty ? Colors.redAccent : kGold,
+                          fontWeight: FontWeight.w700)),
+                ])),
+          ]))),
+          const SizedBox(height: 16),
+          Section(title: 'الخدمات', child: Card0(child: Column(children: [
+            for (final x in s.services)
+              Padding(padding: const EdgeInsets.symmetric(vertical: 4), child: Row(children: [
+                Expanded(child: Text(x.name, style: const TextStyle(fontSize: 13, color: kSilver))),
+                Text(money(x.price), style: const TextStyle(fontSize: 13, color: kMuted)),
+              ])),
+          ]))),
+        ]),
+      ))),
+    );
+  }
+}
+
 class BarberHomeScreen extends StatelessWidget {
   final AppStore store;
   const BarberHomeScreen({super.key, required this.store});
@@ -1635,7 +1952,7 @@ class BarberHomeScreen extends StatelessWidget {
                 IconButton(
                   tooltip: 'إلغاء',
                   icon: const Icon(Icons.close, size: 16, color: kMuted),
-                  onPressed: () => s.dropTicket(t.id),
+                  onPressed: () => s.cancelTicket(t.id),
                 ),
               ]))),
           ],

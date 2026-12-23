@@ -1,3 +1,5 @@
+import 'package:flutter/foundation.dart'
+    show kIsWeb, defaultTargetPlatform, TargetPlatform;
 import 'package:flutter/services.dart' show rootBundle;
 import 'package:pdf/pdf.dart';
 import 'package:pdf/widgets.dart' as pw;
@@ -73,11 +75,21 @@ Future<pw.Document> buildReceipt(AppStore store, Invoice inv) async {
   return doc;
 }
 
-/// بتفتح شاشة الطباعة بتاعة النظام. لو مفيش طابعة، الفاتورة محفوظة عادي.
-Future<void> printInvoice(AppStore store, Invoice inv) async {
+/// الطباعة: على الديسكتوب بتفتح شاشة الطباعة بتاعة النظام، وعلى الموبايل
+/// (Chrome / Samsung Internet) المتصفح بيمنع نافذة طباعة بتتفتح بعد انتظار
+/// وبتطلع صفحة فاضية، فبننزل الـ PDF والمستخدم يفتحه ويطبع منه.
+/// الفاتورة محفوظة في النظام في الحالتين.
+Future<String> printInvoice(AppStore store, Invoice inv) async {
   final doc = await buildReceipt(store, inv);
-  await Printing.layoutPdf(
-    name: 'tkhtkh-${inv.id.substring(inv.id.length > 6 ? inv.id.length - 6 : 0)}',
-    onLayout: (format) async => doc.save(),
-  );
+  final bytes = await doc.save();
+  final name = 'tkhtkh-${inv.id.substring(inv.id.length > 6 ? inv.id.length - 6 : 0)}';
+  final mobile = kIsWeb &&
+      (defaultTargetPlatform == TargetPlatform.android ||
+          defaultTargetPlatform == TargetPlatform.iOS);
+  if (mobile) {
+    await Printing.sharePdf(bytes: bytes, filename: '$name.pdf');
+    return 'download';
+  }
+  await Printing.layoutPdf(name: name, onLayout: (format) async => bytes);
+  return 'print';
 }
