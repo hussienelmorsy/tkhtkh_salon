@@ -89,9 +89,11 @@ class LoyaltyScreen extends StatelessWidget {
                 children: [
                   const Icon(Icons.style, size: 18, color: kGold),
                   const SizedBox(width: 8),
-                  const Text('تخ تخ — كارت الزبون',
-                      style: TextStyle(fontSize: 13, color: kGold, fontWeight: FontWeight.w700)),
-                  const Spacer(),
+                  const Flexible(
+                    child: Text('تخ تخ — كارت الزبون', maxLines: 1, overflow: TextOverflow.ellipsis,
+                        style: TextStyle(fontSize: 13, color: kGold, fontWeight: FontWeight.w700)),
+                  ),
+                  const SizedBox(width: 8),
                   Directionality(
                     textDirection: TextDirection.ltr,
                     child: Text('${store.stamps} / 10',

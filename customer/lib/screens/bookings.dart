@@ -94,9 +94,12 @@ class _UpcomingCard extends StatelessWidget {
             Text('${booking.serviceName} · ${booking.minutes} دقيقة · ${booking.price} ج',
                 style: const TextStyle(fontSize: 12, color: kCream, height: 1.6)),
             Row(children: [
-              Text('مع ${booking.barberName}',
-                  style: TextStyle(fontSize: 12, color: kCream.withValues(alpha: 0.8))),
-              const Spacer(),
+              Flexible(
+                child: Text('مع ${booking.barberName}',
+                    maxLines: 1, overflow: TextOverflow.ellipsis,
+                    style: TextStyle(fontSize: 12, color: kCream.withValues(alpha: 0.8))),
+              ),
+              const SizedBox(width: 8),
               Text('رقم الحجز ${booking.ref}',
                   style: TextStyle(fontSize: 11, color: kCream.withValues(alpha: 0.65))),
             ]),

@@ -124,7 +124,9 @@ class GoldButton extends StatelessWidget {
                 mainAxisAlignment: MainAxisAlignment.center,
                 children: [
                   if (icon != null) ...[Icon(icon, size: 19), const SizedBox(width: 8)],
-                  Text(label),
+                  Flexible(
+                    child: Text(label, maxLines: 1, overflow: TextOverflow.ellipsis, softWrap: false),
+                  ),
                 ],
               ),
       ),
@@ -171,7 +173,10 @@ class SectionTitle extends StatelessWidget {
         children: [
           Container(width: 3, height: 15, color: kGold),
           const SizedBox(width: 8),
-          Text(text, style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w700, color: kSilver)),
+          Flexible(
+            child: Text(text, maxLines: 1, overflow: TextOverflow.ellipsis,
+                style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w700, color: kSilver)),
+          ),
           const Spacer(),
           if (trailing != null)
             GestureDetector(
@@ -201,7 +206,10 @@ class Chip3 extends StatelessWidget {
       ),
       child: Row(mainAxisSize: MainAxisSize.min, children: [
         if (icon != null) ...[Icon(icon, size: 13, color: c), const SizedBox(width: 4)],
-        Text(text, style: TextStyle(fontSize: 11, color: c, fontWeight: FontWeight.w700)),
+        Flexible(
+          child: Text(text, maxLines: 1, softWrap: false, overflow: TextOverflow.fade,
+              style: TextStyle(fontSize: 11, color: c, fontWeight: FontWeight.w700)),
+        ),
       ]),
     );
   }

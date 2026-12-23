@@ -291,7 +291,9 @@ class _BookScreenState extends State<BookScreen> {
                     borderRadius: BorderRadius.circular(14),
                     border: Border.all(color: sel ? kGold : kLine),
                   ),
-                  child: Column(
+                  child: FittedBox(
+                    fit: BoxFit.scaleDown,
+                    child: Column(
                     mainAxisSize: MainAxisSize.min,
                     mainAxisAlignment: MainAxisAlignment.center,
                     children: [
@@ -309,6 +311,7 @@ class _BookScreenState extends State<BookScreen> {
                             style: TextStyle(fontSize: 8.5, color: sel ? kBg.withValues(alpha: 0.75) : kMuted)),
                       ),
                     ],
+                    ),
                   ),
                 ),
               );
@@ -428,15 +431,15 @@ class _Stepper extends StatelessWidget {
               color: active ? kSilver : kMuted)));
       if (i < 2) {
         children.add(const SizedBox(width: 8));
-        children.add(Expanded(
-          child: Container(height: 1, color: done ? kGold.withValues(alpha: 0.6) : kLine),
+        children.add(Container(
+          width: 34, height: 1, color: done ? kGold.withValues(alpha: 0.6) : kLine,
         ));
         children.add(const SizedBox(width: 8));
       }
     }
     return Padding(
       padding: const EdgeInsets.fromLTRB(16, 2, 16, 12),
-      child: Row(children: children),
+      child: FittedBox(fit: BoxFit.scaleDown, child: Row(children: children)),
     );
   }
 }

@@ -61,9 +61,11 @@ class HomeScreen extends StatelessWidget {
                 children: [
                   const Icon(Icons.style, size: 18, color: kGold),
                   const SizedBox(width: 8),
-                  const Text('كارت الأختام',
-                      style: TextStyle(fontSize: 14, fontWeight: FontWeight.w700, color: kGold)),
-                  const Spacer(),
+                  const Flexible(
+                    child: Text('كارت الأختام', maxLines: 1, overflow: TextOverflow.ellipsis,
+                        style: TextStyle(fontSize: 14, fontWeight: FontWeight.w700, color: kGold)),
+                  ),
+                  const SizedBox(width: 8),
                   Directionality(
                     textDirection: TextDirection.ltr,
                     child: Text('${store.stamps} / 10',
@@ -261,9 +263,11 @@ class _NextCard extends StatelessWidget {
             children: [
               const Icon(Icons.event_available, size: 16, color: kCopper),
               const SizedBox(width: 6),
-              const Text('ميعادك الجاي',
-                  style: TextStyle(fontSize: 12, color: kCopper, fontWeight: FontWeight.w700)),
-              const Spacer(),
+              const Flexible(
+                child: Text('ميعادك الجاي', maxLines: 1, overflow: TextOverflow.ellipsis,
+                    style: TextStyle(fontSize: 12, color: kCopper, fontWeight: FontWeight.w700)),
+              ),
+              const SizedBox(width: 8),
               Chip3(booking.status == 'upcoming' ? 'محجوز' : booking.status, color: kCream),
             ],
           ),
