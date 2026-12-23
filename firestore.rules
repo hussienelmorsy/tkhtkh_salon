@@ -1,40 +1,86 @@
 rules_version = '2';
-// قواعد الوصول لبيانات الصالون.
-// الفكرة: الدور بيتقرا من مستند الموظف في القاعدة، مش من الجهاز.
-// الحلاق بيشوف شغله هو بس: فواتيره، سلفه، تسوياته. مفيش تقارير ولا حسابات ولا أسعار.
+// قواعد الوصول لبيانات الصالون — نسخة مقترحة، **لسه ما اتنشرتش**.
+// الفرق عن النسخة اللي شغالة:
+// 1) مفيش حد يقدر يعمل لنفسه حساب موظف. الموظف بيدخل بدعوة المالك بس.
+// 2) isStaff() بتتأكد إن الحساب active، فالمفصول بيتقفل من غير ما يتمسح مستنده.
+// 3) الحلاق بيتقفل على شغله: تذاكره هو بس، ومش بيكتب على الزباين.
+// 4) المالك مش بيمسح حساب نفسه (مفيش قفل للصالون بالغلط).
+// ملاحظة: التغيير ده محتاج تعديل في التطبيق (مكتوب في RULES-AUDIT.md)،
+// ومينفعش ينشر لوحده.
 service cloud.firestore {
   match /databases/{database}/documents {
 
-    function me() {
-      return get(/databases/$(database)/documents/staff/$(request.auth.uid)).data;
+    function staffPath() {
+      return /databases/$(database)/documents/staff/$(request.auth.uid);
     }
+    function me() { return get(staffPath()).data; }
     function isStaff() {
       return request.auth != null
-        && exists(/databases/$(database)/documents/staff/$(request.auth.uid));
+        && exists(staffPath())
+        && me().get('active', true) == true;
     }
-    function role() {
-      return isStaff() ? me().role : 'none';
-    }
+    function role() { return isStaff() ? me().get('role', 'none') : 'none'; }
     function isOwner() { return role() == 'owner'; }
     function isCashier() { return role() == 'cashier'; }
     function isBarber() { return role() == 'barber'; }
-    function myBarberId() { return isBarber() ? me().barberId : ''; }
+    function myBarberId() { return isBarber() ? me().get('barberId', '') : ''; }
     function shopOpen() {
       return exists(/databases/$(database)/documents/shop/config);
     }
 
-    // الموظفين: المالك بيديرهم. أول حساب مالك مسموح قبل ما يتعمل إعداد الصالون.
+    function invitePath(code) {
+      return /databases/$(database)/documents/staffInvites/$(code);
+    }
+    // الدعوة بتحدد الدور والكرسي، والجهاز مش بيفرضهم.
+    function inviteOk(code, role, barberId) {
+      return code is string && code.size() > 0
+        && exists(invitePath(code))
+        && get(invitePath(code)).data.get('used', false) == false
+        && get(invitePath(code)).data.get('role', '') == role
+        && get(invitePath(code)).data.get('barberId', '') == barberId;
+    }
+
+    // الموظفين: المالك بيدعو، والموظف بيدخل بدعوة.
     match /staff/{uid} {
       allow read: if isStaff() && (isOwner() || request.auth.uid == uid);
       allow create: if request.auth.uid == uid
-        && (request.resource.data.role != 'owner' || !shopOpen());
-      allow update, delete: if isOwner();
+        && request.resource.data.get('active', false) == true
+        && (
+          // أول تشغيل: مالك واحد بس، ولازم يكتب إعداد الصالون في نفس الطلب،
+          // فالفرصة بتتقفل في نفس اللحظة ومحدش ياخد مكان المالك بعدها.
+          (request.resource.data.get('role', '') == 'owner'
+            && !shopOpen()
+            && getAfter(/databases/$(database)/documents/shop/config).data != null)
+          ||
+          // موظف بدعوة من المالك.
+          (request.resource.data.get('role', '') in ['cashier', 'barber']
+            && inviteOk(request.resource.data.get('code', ''),
+                        request.resource.data.get('role', ''),
+                        request.resource.data.get('barberId', '')))
+        );
+      // المالك بيغير الاسم/الكرسي/active. الرمز (code) مبيتغيرش بعد الإنشاء.
+      allow update: if isOwner()
+        && request.resource.data.get('role', '') in ['owner', 'cashier', 'barber']
+        && request.resource.data.get('code', '') == resource.data.get('code', '');
+      allow delete: if isOwner() && uid != request.auth.uid;
     }
 
-    // إعدادات الصالون: بتتقرا من كل الأجهزة، وبتتكتب من المالك.
+    // الدعوات: المالك بيكتبها، والموظف الجديد بيعلمها مستخدمة (مرة واحدة).
+    match /staffInvites/{code} {
+      allow read: if isOwner();
+      allow create, delete: if isOwner();
+      allow update: if isOwner()
+        || (request.auth != null
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['used'])
+          && request.resource.data.used == true);
+    }
+
+    // إعدادات الصالون: بتتقرا من كل الأجهزة.
+    // الكتابة من المالك. استثناء واحد: أول تشغيل، عشان المالك الأول يقدر
+    // يكتب الإعداد مع مستنده في نفس الطلب (الشرط في /staff فوق بيمنع غيره).
     match /shop/{doc} {
-      allow read: if isStaff();
-      allow write: if isOwner();
+      allow read: if true;
+      allow write: if isOwner() || (doc == 'config' && !shopOpen() && request.auth != null);
     }
 
     // الخدمات والأسعار: الحلاق محتاج يقراها عشان يسجل شغله، والكتابة للمالك بس.
@@ -48,11 +94,12 @@ service cloud.firestore {
       allow write: if isOwner();
     }
 
-    // الزباين: الكاشير بيضيف، والحلاق محتاج يختار الزبون في تسجيل الخدمة.
+    // الزباين: الكاشير/المالك بيضيفوا ويعدلوا. الحلاق بيقرا بس
+    // (الحلاق مش بيكتب على الزباين، فمش لازم يقدر يمسح ختم حد أو يغير تليفونه).
     match /customers/{id} {
       allow read: if isStaff();
-      allow create: if isStaff();
-      allow update: if isOwner() || isCashier() || isBarber();
+      allow create: if isOwner() || isCashier();
+      allow update: if isOwner() || isCashier();
       allow delete: if isOwner();
     }
 
@@ -60,18 +107,28 @@ service cloud.firestore {
     // والقواعد بتتأكد من ده على كل مستند، فالاستعلام لازم يكون مفلتر باسمه.
     match /invoices/{id} {
       allow read: if isOwner() || isCashier()
-        || (isBarber() && myBarberId() in resource.data.barberIds);
-      allow create: if isOwner() || isCashier();
+        || (isBarber() && myBarberId() in resource.data.get('barberIds', []));
+      allow create: if (isOwner() || isCashier())
+        && request.resource.data.get('discount', 0) >= 0
+        && request.resource.data.get('lines', []) is list
+        && request.resource.data.get('barberIds', []) is list;
       allow update, delete: if isOwner();
     }
 
-    // تذاكر الحلاق: الحلاق بيكتب، الكاشير/المالك بيحصّلوا ويقفلوا.
+    // تذاكر الحلاق: الحلاق بيكتب تذكرة لنفسه، الكاشير/المالك بيحصّلوا.
+    // الحلاق بيشوف تذاكره هو بس، ومش بياخد تذكرة غيره ولا يغير اسمها.
     match /tickets/{id} {
-      allow read: if isStaff();
-      allow create: if isOwner() || isCashier() || isBarber();
-      allow update: if isOwner() || isCashier()
+      allow read: if isOwner() || isCashier()
         || (isBarber() && resource.data.barberId == myBarberId());
-      allow delete: if isOwner() || isCashier() || isBarber();
+      allow create: if isOwner() || isCashier()
+        || (isBarber() && request.resource.data.barberId == myBarberId());
+      allow update: if isOwner() || isCashier()
+        || (isBarber()
+          && resource.data.barberId == myBarberId()
+          && request.resource.data.barberId == resource.data.barberId
+          && request.resource.data.status in ['open', 'cancelled']);
+      // الحلاق بيلغي تذكرته بـ status = cancelled، مش بمسحها.
+      allow delete: if isOwner() || isCashier();
     }
 
     // السلف والتسويات: الحلاق بيشوف بتاعه بس.
@@ -86,7 +143,7 @@ service cloud.firestore {
       allow write: if isOwner() || isCashier();
     }
 
-    // الحسابات والمخزن والمعدات والمواعيد: مش شغل الحلاق.
+    // الحسابات والمخزن والمعدات: مش شغل الحلاق.
     match /expenses/{id} {
       allow read, write: if isOwner() || isCashier();
     }
@@ -102,10 +159,13 @@ service cloud.firestore {
     }
     match /bookings/{id} {
       allow read: if isStaff();
-      allow create: if isStaff();
+      allow create: if isOwner() || isCashier()
+        || (isBarber() && request.resource.data.barberId == myBarberId());
       allow update: if isOwner() || isCashier()
-        || (isBarber() && resource.data.barberId == myBarberId());
-      allow delete: if isOwner();
+        || (isBarber()
+          && resource.data.barberId == myBarberId()
+          && request.resource.data.barberId == resource.data.barberId);
+      allow delete: if isOwner() || isCashier();
     }
     match /messages/{id} {
       allow read, write: if isOwner();
